@@ -39,7 +39,7 @@ for (const password of ['', '123', 'senha com acentuação ✓']) {
     topic: topicOf(app, code),
     prs: bytesToHex(prs), ci: bytesToHex(ci), sid: bytesToHex(sid), sid_b64u: b64u(sid),
     generator_string: bytesToHex(generatorString(prs, ci, sid)),
-    g: bytesToHex(calculateGenerator(prs, ci, sid).toBytes()),
+    g: bytesToHex(calculateGenerator(prs, ci, sid)),
     ya, yb: undefined,
     Ya: bytesToHex(A.Y), Yb: bytesToHex(B.Y), K: bytesToHex(K), ISK: bytesToHex(I),
     k_hj: bytesToHex(keys.hj), k_jh: bytesToHex(keys.jh),

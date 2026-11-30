@@ -1,18 +1,59 @@
 {
   "name": "atyha",
   "version": "0.1.0",
-  "description": "Join a host by a short room code over WebRTC, signalled through public Nostr relays, with an optional password (CPace).",
+  "description": "Join a friend's match by a short room code: WebRTC signalled through public Nostr relays, with an optional password (CPace). No server of your own.",
+  "keywords": [
+    "webrtc",
+    "p2p",
+    "nostr",
+    "signaling",
+    "signalling",
+    "room-code",
+    "pake",
+    "cpace",
+    "gamedev",
+    "multiplayer"
+  ],
+  "homepage": "https://ngspades.github.io/atyha/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ngspades/atyha.git",
+    "directory": "ts"
+  },
+  "bugs": {
+    "url": "https://github.com/ngspades/atyha/issues"
+  },
   "license": "MIT",
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./global": "./dist/atyha.global.js",
+    "./package.json": "./package.json"
+  },
+  "unpkg": "./dist/atyha.global.js",
+  "jsdelivr": "./dist/atyha.global.js",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
   },
   "scripts": {
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "vectors": "node tools/vectors.ts > ../vectors/atyha-v1.json",
     "example:web": "node tools/build-web.ts",
-    "build:global": "node tools/build-global.ts"
+    "build:global": "node tools/build-global.ts",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && node tools/build-global.ts",
+    "prepublishOnly": "pnpm run build && node --test test/*.test.ts"
   },
   "dependencies": {
     "@noble/ciphers": "2.4.0",

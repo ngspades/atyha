@@ -50,8 +50,13 @@ export function generatorString(prs: Uint8Array, ci: Uint8Array, sid: Uint8Array
   return lvCat(DSI, prs, new Uint8Array(zpad), ci, sid);
 }
 
-export function calculateGenerator(prs: Uint8Array, ci: Uint8Array, sid: Uint8Array) {
+function generatorPoint(prs: Uint8Array, ci: Uint8Array, sid: Uint8Array) {
   return ristretto255_hasher.deriveToCurve!(sha512(generatorString(prs, ci, sid)));
+}
+
+/** the encoded generator g (32 bytes) */
+export function calculateGenerator(prs: Uint8Array, ci: Uint8Array, sid: Uint8Array): Uint8Array {
+  return generatorPoint(prs, ci, sid).toBytes();
 }
 
 function scalarFromLE(bytes: Uint8Array): bigint {
@@ -77,7 +82,7 @@ export interface Share {
 }
 
 export function share(prs: Uint8Array, ci: Uint8Array, sid: Uint8Array, y: Uint8Array = sampleScalar()): Share {
-  const g = calculateGenerator(prs, ci, sid);
+  const g = generatorPoint(prs, ci, sid);
   return { y, Y: g.multiply(scalarFromLE(y) % ORDER).toBytes() };
 }
 
