@@ -11,7 +11,7 @@
 # Python 3. Nothing else.
 
 TYPST   := tools/typst.sh
-PAGES   := index start protocol security typescript c go csharp godot
+PAGES   := index eli5 start protocol security typescript c go csharp godot
 SITE    := site
 BOOK    := $(SITE)/pdf/atyha.pdf
 HTMLOPT := --features html --format html --input target=html

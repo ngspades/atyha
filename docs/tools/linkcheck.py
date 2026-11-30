@@ -15,7 +15,7 @@ import urllib.parse
 from pathlib import Path
 
 PREFIX = "/atyha/"
-PAGES = ["index", "start", "protocol", "security", "typescript", "c", "go", "csharp", "godot"]
+PAGES = ["index", "eli5", "start", "protocol", "security", "typescript", "c", "go", "csharp", "godot"]
 
 
 class Page(html.parser.HTMLParser):
