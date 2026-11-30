@@ -26,6 +26,8 @@
 #let pages = (
   (id: "index", nav: "Overview", chapter: "Overview", title: "Atyha",
    desc: "Join a friend's match by a short room code: WebRTC signalled through public Nostr relays, with an optional password. No server of your own."),
+  (id: "eli5", nav: "Explain like I'm 5", chapter: "Explain like I'm 5", title: "Explain like I'm 5",
+   desc: "Atyha as a story: a treehouse name, public notice boards, a magic trick with a secret word and notes in locked boxes."),
   (id: "start", nav: "Getting started", chapter: "Getting started", title: "Getting started",
    desc: "Host a room and join it in TypeScript, C, Go, C# / Unity and Godot, with the same few calls."),
   (id: "protocol", nav: "Protocol", chapter: "Protocol", title: "The Atyha protocol, version 1",

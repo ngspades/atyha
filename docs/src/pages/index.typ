@@ -16,6 +16,9 @@ players host matches on their own machines and invite friends by code, and it
 is a transport layer any application can use: a game, a file transfer, a
 whiteboard, anything two peers do over DataChannels.
 
+New to this? #xref("eli5")[Explain like I'm 5] tells the whole thing as a
+story first.
+
 = The name <index:name>
 
 _Atyha_ is Guarani: _aty_ is a gathering, an assembly (as in _Aty Guasu_, the
