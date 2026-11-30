@@ -1,0 +1,4 @@
+build/
+example/.godot/
+example/addons/atyha/bin/
+example/addons/webrtc_native/

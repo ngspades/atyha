@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>atyha echo</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+  body { max-width: 34rem; margin: 2rem auto; padding: 0 1rem; }
+  fieldset { margin-bottom: 1rem; }
+  input { font: inherit; padding: .3rem; }
+  #code { font: 700 2rem ui-monospace, monospace; letter-spacing: .1em; }
+  pre { white-space: pre-wrap; background: #8881; padding: .5rem; min-height: 6rem; }
+</style>
+</head>
+<body>
+<h1>atyha echo</h1>
+<fieldset>
+  <legend>Host a room</legend>
+  <label>Password (optional) <input id="hostPassword"></label>
+  <button id="host">Host</button>
+  <div id="code"></div>
+</fieldset>
+<fieldset>
+  <legend>Join a room</legend>
+  <label>Code <input id="joinCode" placeholder="XXXX-XXXX" size="10"></label>
+  <label>Password <input id="joinPassword"></label>
+  <button id="join">Join</button>
+</fieldset>
+<pre id="log"></pre>
+<script type="module" src="main.js"></script>
+</body>
+</html>

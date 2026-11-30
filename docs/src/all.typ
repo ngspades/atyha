@@ -1,0 +1,12 @@
+#import "template.typ": *
+#show: book
+
+#chapter("index", include "pages/index.typ")
+#chapter("start", include "pages/start.typ")
+#chapter("protocol", include "pages/protocol.typ")
+#chapter("security", include "pages/security.typ")
+#chapter("typescript", include "pages/typescript.typ")
+#chapter("c", include "pages/c.typ")
+#chapter("go", include "pages/go.typ")
+#chapter("csharp", include "pages/csharp.typ")
+#chapter("godot", include "pages/godot.typ")

@@ -1,0 +1,17 @@
+{
+  "name": "com.ngspades.atyha",
+  "version": "0.1.0",
+  "displayName": "atyha",
+  "description": "Join a host by a short room code over WebRTC, signalled through public Nostr relays, with an optional password (CPace). Pure managed signalling core; optional glue for com.unity.webrtc.",
+  "unity": "2021.3",
+  "license": "MIT",
+  "keywords": ["webrtc", "multiplayer", "nostr", "room code", "pake"],
+  "author": { "name": "ngspades" },
+  "samples": [
+    {
+      "displayName": "Echo",
+      "description": "Host a room (shows the code) or join one (code + password); follows the atyha echo contract. Needs com.unity.webrtc 3.x.",
+      "path": "Samples~/Echo"
+    }
+  ]
+}

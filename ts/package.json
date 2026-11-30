@@ -1,0 +1,30 @@
+{
+  "name": "atyha",
+  "version": "0.1.0",
+  "description": "Join a host by a short room code over WebRTC, signalled through public Nostr relays, with an optional password (CPace).",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "vectors": "node tools/vectors.ts > ../vectors/atyha-v1.json",
+    "example:web": "node tools/build-web.ts",
+    "build:global": "node tools/build-global.ts"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/ws": "^8.18.2",
+    "esbuild": "0.25.12",
+    "node-datachannel": "0.33.7",
+    "typescript": "5.9.3",
+    "ws": "8.23.1"
+  }
+}

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The atyha core: pure managed C#, netstandard2.1, no native code, no unsafe,
+       no reflection. The same sources are copied into the Unity package
+       (tools/sync-unity.sh). C# 9 at most, which Unity 2021.2+ compiles. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <RootNamespace>Atyha</RootNamespace>
+    <AssemblyName>Atyha</AssemblyName>
+    <Version>0.1.0</Version>
+    <Description>Join a host by a short room code over WebRTC, signalled through public Nostr relays, with an optional password (CPace).</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

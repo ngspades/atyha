@@ -1,0 +1,90 @@
+#import "../template.typ": *
+
+#if is-html {
+  el("p", class: "banner", el("img", src: up + "banner.png", alt: "Atyha"))
+}
+
+*Atyha* lets one program (the *joiner*) reach another (the *host*) by a short
+*room code* a person reads aloud or pastes, `HK4M-7TRW`, and opens a WebRTC
+connection between them. No server of your own is involved: the two sides find
+each other through *public Nostr relays*, and an optional *password* protects
+the room with a PAKE (CPace), so the relays and anyone watching them learn
+nothing that lets them join a password room or tamper with the connection.
+
+It was written for #link("https://github.com/ngspades")[Nexgen Spades], whose
+players host matches on their own machines and invite friends by code, and it
+is a transport layer any application can use: a game, a file transfer, a
+whiteboard, anything two peers do over DataChannels.
+
+= The name <index:name>
+
+_Atyha_ is Guarani: _aty_ is a gathering, an assembly (as in _Aty Guasu_, the
+great assembly), and the suffix _-ha_ makes it a place. Atyha is _the meeting
+place_: where players find each other.
+
+= How it works <index:how>
+
+#sequence(
+  ("Joiner", "Nostr relays", "Host"),
+  (
+    (note: "both subscribe to the room's topic, derived from the code", at: (0, 2)),
+    (from: 0, to: 1, text: "hello: CPace share Ya"),
+    (from: 1, to: 2, text: "hello"),
+    (from: 2, to: 1, text: "pake: Yb + sealed {ICE servers, meta}"),
+    (from: 1, to: 0, text: "pake"),
+    (note: "the password is right: both hold the same key", at: (0, 2)),
+    (from: 0, to: 1, text: "offer: sealed SDP"),
+    (from: 1, to: 2, text: "offer"),
+    (from: 2, to: 1, text: "answer: sealed SDP"),
+    (from: 1, to: 0, text: "answer"),
+    (note: "ICE and DTLS, peer to peer: the relays are done", at: (0, 2)),
+  ),
+  caption: [Two relay round trips, then a direct WebRTC connection.],
+)
+
++ The host draws a code (or is given one) and subscribes to the room's
+  *topic* on several relays at once.
++ The joiner, given the code (and the password, if the room has one), runs
+  CPace with the host through the relays. Both sides end with the same key
+  only if the code and the password match; nobody else can compute it, and
+  each attempt lets a guesser test a single password, online.
++ With that key the joiner sends its SDP offer and the host its answer,
+  sealed (ChaCha20-Poly1305): the relays carry them but cannot read or change
+  them, so the DTLS fingerprints inside are authentic.
++ WebRTC connects the two directly (STUN, or the host's TURN server, whose
+  address and credentials travel sealed too). The relays are no longer used.
+
+A join takes about two relay round trips plus ICE: around two seconds in our
+tests, between Brazil and the public relays.
+
+= What it is not <index:not>
+
+- It is *signalling only*. It carries one complete offer and one complete
+  answer (no trickle ICE); what runs on the connection is the application's.
+  The libraries add the recommended DataChannel profile (a reliable and an
+  unreliable channel) for convenience.
+- It does not relay traffic. Two peers that cannot reach each other (both
+  behind symmetric NATs) need a TURN server, as with any WebRTC application.
+- It is not a lobby or a server list: a room is found by its code only.
+
+= Implementations <index:implementations>
+
+#table(
+  columns: (auto, 1fr, auto),
+  table.header([Language], [Where], [WebRTC helpers]),
+  [TypeScript], [#xref("typescript")[`ts/`]: browsers and Node; the reference], [the browser's `RTCPeerConnection`, or node-datachannel],
+  [C], [#xref("c")[`c/`]: native and Emscripten, poll driven, no threads], [any stack; the example uses libdatachannel],
+  [Go], [#xref("go")[`go/`]], [pion/webrtc],
+  [C\# / Unity], [#xref("csharp")[`csharp/`]: pure managed, a UPM package], [com.unity.webrtc],
+  [Godot 4], [#xref("godot")[`godot/`]: a GDExtension over the C library], [webrtc-native],
+)
+
+Every implementation reproduces the same
+#link(repo-url + "/blob/main/vectors/atyha-v1.json")[test vectors] and has been
+run against the others over the real public relays, with and without a
+password. #xref("start")[Getting started] shows the same host and join in each.
+
+= Licence <index:licence>
+
+MIT. The protocol is described in full in #xref("protocol")[Protocol]\; anyone
+may implement it.

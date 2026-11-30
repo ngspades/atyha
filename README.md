@@ -1,0 +1,30 @@
+<p align="center"><img src="docs/banner.png" alt="NEXGEN SPADES Atyha"></p>
+
+# Atyha
+
+Join a friend's match by a short room code, `HK4M-7TRW`, over WebRTC. The two sides find each other through
+**public Nostr relays**: no server of your own. An optional **password** protects the room with a PAKE (CPace),
+so the relays and anyone watching them learn nothing that lets them join a password room or tamper with the
+connection.
+
+_Atyha_ is Guarani: _aty_, a gathering, and _-ha_, the place: **the meeting place**.
+
+**Documentation: [ngspades.github.io/atyha](https://ngspades.github.io/atyha/)**
+([PDF](https://ngspades.github.io/atyha/pdf/atyha.pdf))
+
+| Folder | What |
+| --- | --- |
+| [`spec/`](spec/atyha-v1.md) | The protocol, version 1 |
+| [`vectors/`](vectors/atyha-v1.json) | Test vectors every implementation reproduces |
+| [`ts/`](ts/) | TypeScript, browsers and Node: the reference |
+| [`c/`](c/) | C, poll driven, native and Emscripten |
+| [`go/`](go/) | Go, with pion/webrtc |
+| [`csharp/`](csharp/) | C#, pure managed, and a Unity package |
+| [`godot/`](godot/) | Godot 4: a GDExtension and GDScript helpers |
+| [`docs/`](docs/) | The documentation site (Typst) |
+
+Every implementation has been run against the others over the real public relays, with and without a password.
+It was written for [Nexgen Spades](https://github.com/ngspades), whose players host matches on their own machines
+and invite friends by code.
+
+Licence: MIT.

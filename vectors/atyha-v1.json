@@ -1,0 +1,207 @@
+{
+  "protocol": "atyha/1",
+  "note": "hex unless named b64u; strings are UTF-8",
+  "cases": [
+    {
+      "app": "ngspades",
+      "code": "HK4M7TRW",
+      "password": "",
+      "topic": "c90b4c7066f0c0f583714d3e3578504d97001d7d84263a12882332dc0d51be25",
+      "prs": "08484b344d3754525700",
+      "ci": "0761747968612f31086e67737061646573",
+      "sid": "00112233445566778899aabbccddeeff",
+      "sid_b64u": "ABEiM0RVZneImaq7zN3u_w",
+      "generator_string": "11435061636552697374726574746f3235350a08484b344d3754525700620000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000110761747968612f31086e677370616465731000112233445566778899aabbccddeeff",
+      "g": "2c90340a0c5c02df8980552b3491bd64553b8cb786521d65e73122d5df5b7105",
+      "ya": "da3d23700a9e5699258aef94dc060dfda5ebb61f02a5ea77fad53f4ff0976d08",
+      "yb": "d2316b454718c35362d83d69df6320f38578ed5984651435e2949762d900b80d",
+      "Ya": "d416b244a8572b02bc03015f33f8109174b769e32d3a55b7c3b7e65127238065",
+      "Yb": "2cdd90ff5650e603280e3739decaef991655cc5fde5bbec4c2074bc4f8a8ae1e",
+      "K": "5addd5e53221bb18d419a2a4f564b1fa54c8805336c3e471ae122b21973f5863",
+      "ISK": "a62ad3fcf8536bfbe99d6013d3ba848aa874b697aa58443cfe6670aefc428f96eb9f0613633dcaf7fcab16e648c2aa1f89f4d47b60a0b49962899647a5ab6530",
+      "k_hj": "49ccca8eb7d022973f100891ddc5f56dee252948972a666707ad6b9b0aafe6da",
+      "k_jh": "a6944b07d1f3f80a05589d8c6c588b5f72805a5390f22031e9d070a269adf7e3",
+      "sealed": [
+        {
+          "key": "k_hj",
+          "n": 0,
+          "t": "pake",
+          "plaintext": "{\"ice\":[{\"urls\":\"stun:stun.l.google.com:19302\"}],\"meta\":{\"name\":\"Sala do Gustavo\"}}",
+          "c_b64u": "Xg25sUgCWhmCp7xU9xT7WMJ0Kgs2OkxSq-aJHqi666qt96IVjTC5oPKrf-OavzKuNCO3qvL0_YQpGZQ42Lqj-Mj-blOEK8TFl1P9xqJ5nnBHuk3SDPDGcYxZWN6F37-pAf7C"
+        },
+        {
+          "key": "k_jh",
+          "n": 0,
+          "t": "offer",
+          "plaintext": "{\"sdp\":\"v=0\\r\\n\",\"meta\":{\"player\":\"p1\"}}",
+          "c_b64u": "WeH98axXKeEoMC08Gzn4boCi2j4dOoCFTj6PA4M1HKI5X3mXIciSWtbV5dc_adpV1uKme6th3sI"
+        },
+        {
+          "key": "k_hj",
+          "n": 1,
+          "t": "answer",
+          "plaintext": "{\"sdp\":\"v=0\\r\\n\"}",
+          "c_b64u": "PRbaKJGMoCtFTqajeUNQVSZzwt4Xvea5LxC4utHqIrM4"
+        },
+        {
+          "key": "k_hj",
+          "n": 1,
+          "t": "reject",
+          "plaintext": "{\"reason\":\"server full\"}",
+          "c_b64u": "PRbbKYDd9WcRSbSMbm1IEimILMYllaP18kKEm8G8LVZLO_5NUooWVw"
+        }
+      ]
+    },
+    {
+      "app": "ngspades",
+      "code": "HK4M7TRW",
+      "password": "123",
+      "topic": "c90b4c7066f0c0f583714d3e3578504d97001d7d84263a12882332dc0d51be25",
+      "prs": "08484b344d3754525703313233",
+      "ci": "0761747968612f31086e67737061646573",
+      "sid": "00112233445566778899aabbccddeeff",
+      "sid_b64u": "ABEiM0RVZneImaq7zN3u_w",
+      "generator_string": "11435061636552697374726574746f3235350d08484b344d37545257033132335f0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000110761747968612f31086e677370616465731000112233445566778899aabbccddeeff",
+      "g": "a83f42439aad3d167fb677c5c5b845f98573706c90e31e43c753041269596277",
+      "ya": "da3d23700a9e5699258aef94dc060dfda5ebb61f02a5ea77fad53f4ff0976d08",
+      "yb": "d2316b454718c35362d83d69df6320f38578ed5984651435e2949762d900b80d",
+      "Ya": "d634de2dccd2a5da97ec94ab74bcd0ef11d13e6e963cb50a9f1d8e4603e9f555",
+      "Yb": "b08ae2f5ffff6b4a70e9589ddf1bf7ca5066321a40e7b9485e0c53c577942c39",
+      "K": "4a2146c4d1a9275dafcb90155498ea55bfd6ff7e19e9cfcc556548c60fab7962",
+      "ISK": "a59d991d91e29c8527f29b6bc2a6f4c538341c990152055951be5619a1ba0aa58235c41b5fbc38e77862feefccea4357afc86aaf8aa4a715ed9682e63889d076",
+      "k_hj": "aa6417f168cb1bec71073d94fd9a5f9904da2cef7494950bb8b30e4986d44f9e",
+      "k_jh": "85e7d39ac98835981df52d515575f1e9142c7c21e3b147190c3ebf3bc7302c5b",
+      "sealed": [
+        {
+          "key": "k_hj",
+          "n": 0,
+          "t": "pake",
+          "plaintext": "{\"ice\":[{\"urls\":\"stun:stun.l.google.com:19302\"}],\"meta\":{\"name\":\"Sala do Gustavo\"}}",
+          "c_b64u": "MS7-zh7oeL9SQt0DINVuXCWLkvwYxgPK3pybtCSWOiUuoVmT-ZUdo3LJ5inpPNo2wfkIRxoXk5SejQakbhPgktbu4UB9puv8GCIeAsb5WpdoPhqVDtdKS_IuYqsoYw_quXTF"
+        },
+        {
+          "key": "k_jh",
+          "n": 0,
+          "t": "offer",
+          "plaintext": "{\"sdp\":\"v=0\\r\\n\",\"meta\":{\"player\":\"p1\"}}",
+          "c_b64u": "P-X8gT0bq7dmq-Gr0VBuTkWEzqwTc_HA1YljcEXVNXpZK3J5T6ERfyL0LNGVKr040B9GKJ9w820"
+        },
+        {
+          "key": "k_hj",
+          "n": 1,
+          "t": "answer",
+          "plaintext": "{\"sdp\":\"v=0\\r\\n\"}",
+          "c_b64u": "JC_6NkVfiIHJEFsC9CjQVstUGrZabCNPCNZL8t5_3rSc"
+        },
+        {
+          "key": "k_hj",
+          "n": 1,
+          "t": "reject",
+          "plaintext": "{\"reason\":\"server full\"}",
+          "c_b64u": "JC_7N1QO3c2dF0kt4wbIEcR1OIVMWJlXCrkA76whrfi9fEjZUDj8TA"
+        }
+      ]
+    },
+    {
+      "app": "ngspades",
+      "code": "HK4M7TRW",
+      "password": "senha com acentuação ✓",
+      "topic": "c90b4c7066f0c0f583714d3e3578504d97001d7d84263a12882332dc0d51be25",
+      "prs": "08484b344d375452571a73656e686120636f6d206163656e747561c3a7c3a36f20e29c93",
+      "ci": "0761747968612f31086e67737061646573",
+      "sid": "00112233445566778899aabbccddeeff",
+      "sid_b64u": "ABEiM0RVZneImaq7zN3u_w",
+      "generator_string": "11435061636552697374726574746f3235352408484b344d375452571a73656e686120636f6d206163656e747561c3a7c3a36f20e29c9348000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000110761747968612f31086e677370616465731000112233445566778899aabbccddeeff",
+      "g": "141d604c492cf9b2b5c4bf18e3f93a36db2c38f0ead0bc057a0672b3b0805602",
+      "ya": "da3d23700a9e5699258aef94dc060dfda5ebb61f02a5ea77fad53f4ff0976d08",
+      "yb": "d2316b454718c35362d83d69df6320f38578ed5984651435e2949762d900b80d",
+      "Ya": "8ce3db2d716c9dd85a1759e4cb79848741745d9572a2814b2a7462065629f649",
+      "Yb": "4eaa1c44f0b37266e6f48eb9a8ba8d90147308a000dd31800cb66d7bcc899576",
+      "K": "ba24a54432f1fc31cd07fb6c509a3de3957733d896a2cd20c531f803166aab46",
+      "ISK": "0069dfd7c116bc329491fc776b015e1ec4da5d8d9818bf3799758f75250ffb4c0e9b99762434b5ca90a8429941dffd602197cb23fc98c5f4d384358fe8b160fe",
+      "k_hj": "996f89afc5266426fb0131be3c4ba9578c7f66de55a401f161d1a0883ebc178a",
+      "k_jh": "70fe145216c62b692c677b4cb10e6c654474a7ecac0e785ce6a5b6d192f8ea21",
+      "sealed": [
+        {
+          "key": "k_hj",
+          "n": 0,
+          "t": "pake",
+          "plaintext": "{\"ice\":[{\"urls\":\"stun:stun.l.google.com:19302\"}],\"meta\":{\"name\":\"Sala do Gustavo\"}}",
+          "c_b64u": "_ugAkGfUCgBr4S0_76JhLqxio6rvu7leiImlSCZDW9a2n02UwBv3jY144fKnDopTVmK5Juk7e_47ptZg5xnyTBjPAIgABtXQ_uZiVgivR3GUqLRi82CO8mfJHx0ItuvW7Ayi"
+        },
+        {
+          "key": "k_jh",
+          "n": 0,
+          "t": "offer",
+          "plaintext": "{\"sdp\":\"v=0\\r\\n\",\"meta\":{\"player\":\"p1\"}}",
+          "c_b64u": "yObLtr80N0EBeYdkS_6Sqjfu4SwPl7liqupWiWJVldLwVX67yJtJhEceYLRni7pBEa1QBNihjSQ"
+        },
+        {
+          "key": "k_hj",
+          "n": 1,
+          "t": "answer",
+          "plaintext": "{\"sdp\":\"v=0\\r\\n\"}",
+          "c_b64u": "ZX7xeERZoV5dXDVlbW5TYalgOTHIg0svK2tuPHaDTiE-"
+        },
+        {
+          "key": "k_hj",
+          "n": 1,
+          "t": "reject",
+          "plaintext": "{\"reason\":\"server full\"}",
+          "c_b64u": "ZX7weVUI9BIJWydKekBLJqbpcwOoFT1Dtyg3BhJjaB2i_G0pWsVB6w"
+        }
+      ]
+    }
+  ],
+  "lv_cat": {
+    "args": [
+      "1234",
+      "5",
+      "",
+      "678"
+    ],
+    "hex": "043132333401350003363738"
+  },
+  "parse": [
+    {
+      "text": "HK4M-7TRW",
+      "canonical": "HK4M7TRW"
+    },
+    {
+      "text": "hk4m 7trw",
+      "canonical": "HK4M7TRW"
+    },
+    {
+      "text": "ngspades://HK4M7TRW",
+      "canonical": "HK4M7TRW"
+    },
+    {
+      "text": "\tHK4M - 7TRW ",
+      "canonical": "HK4M7TRW"
+    },
+    {
+      "text": "HK4M-7TR",
+      "canonical": null
+    },
+    {
+      "text": "HK4M-7TRW9",
+      "canonical": null
+    },
+    {
+      "text": "HK4M-7TR0",
+      "canonical": null
+    },
+    {
+      "text": "HK4M-7TRG",
+      "canonical": null
+    },
+    {
+      "text": "HK4M_7TRW",
+      "canonical": null
+    },
+    {
+      "text": "",
+      "canonical": null
+    }
+  ]
+}

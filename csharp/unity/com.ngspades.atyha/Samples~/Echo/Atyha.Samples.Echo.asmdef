@@ -1,0 +1,16 @@
+{
+    "name": "Atyha.Samples.Echo",
+    "rootNamespace": "Atyha.Samples",
+    "references": ["Atyha", "Atyha.WebRtc", "Unity.WebRTC"],
+    "includePlatforms": [],
+    "excludePlatforms": ["WebGL"],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": ["ATYHA_UNITY_WEBRTC"],
+    "versionDefines": [
+        { "name": "com.unity.webrtc", "expression": "3.0.0-pre.1", "define": "ATYHA_UNITY_WEBRTC" }
+    ],
+    "noEngineReferences": false
+}
