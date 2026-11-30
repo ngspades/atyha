@@ -1,10 +1,10 @@
 # Atyha for TypeScript
 
-The reference implementation of [Atyha v1](../spec/atyha-v1.md), for browsers and Node: join a host by a short room
+The reference implementation of [Atyha v1](https://github.com/ngspades/atyha/blob/main/spec/atyha-v1.md), for browsers and Node: join a host by a short room
 code (`HK4M-7TRW`) over WebRTC, signalled through public Nostr relays, with an optional password (CPace). It
-reproduces [the test vectors](../vectors/atyha-v1.json); every other implementation is checked against it.
+reproduces [the test vectors](https://github.com/ngspades/atyha/blob/main/vectors/atyha-v1.json); every other implementation is checked against it.
 
-Licence: MIT. Dependencies: `@noble/curves`, `@noble/hashes`, `@noble/ciphers` (audited, no native code).
+Documentation: <https://ngspades.github.io/atyha/>. Licence: MIT. Dependencies: `@noble/curves`, `@noble/hashes`, `@noble/ciphers` (audited, no native code).
 
 ```
 pnpm add atyha

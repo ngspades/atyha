@@ -10,7 +10,8 @@ connection.
 _Atyha_ is Guarani: _aty_, a gathering, and _-ha_, the place: **the meeting place**.
 
 **Documentation: [ngspades.github.io/atyha](https://ngspades.github.io/atyha/)**
-([PDF](https://ngspades.github.io/atyha/pdf/atyha.pdf))
+([PDF](https://ngspades.github.io/atyha/pdf/atyha.pdf)) · **npm: [`atyha`](https://www.npmjs.com/package/atyha)**
+(`npm i atyha`; in a page, `https://unpkg.com/atyha/dist/atyha.global.js` defines the global `Atyha`)
 
 | Folder | What |
 | --- | --- |

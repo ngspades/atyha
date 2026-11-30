@@ -24,7 +24,7 @@ test('CPace ristretto255 vector', () => {
   const sid = hexToBytes('7e4b4791d6a8ef019b936c79fb7f2c57');
   const ya = hexToBytes('da3d23700a9e5699258aef94dc060dfda5ebb61f02a5ea77fad53f4ff0976d08');
   const yb = hexToBytes('d2316b454718c35362d83d69df6320f38578ed5984651435e2949762d900b80d');
-  assert.equal(bytesToHex(calculateGenerator(prs, ci, sid).toBytes()), '222b6b195fe84b1652badb6f6a3ae3d24341e7306967f0b8115b40d5698c7e56');
+  assert.equal(bytesToHex(calculateGenerator(prs, ci, sid)), '222b6b195fe84b1652badb6f6a3ae3d24341e7306967f0b8115b40d5698c7e56');
   const A = share(prs, ci, sid, ya);
   const B = share(prs, ci, sid, yb);
   assert.equal(bytesToHex(A.Y), 'd6bac480f2c386c394efc7c47adb9925dcd2630b64f240c50f8d0eec482b9157');
