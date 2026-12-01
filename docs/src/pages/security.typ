@@ -70,6 +70,11 @@ publishes the code, the name, the player count and whether there is a password, 
 application's directory: a listed room is open to anyone who can pass its password check, and a room without a
 password to anyone. The directory is not a place for rooms that should stay private.
 
+*Use a random application id.* The directory of an application is read and written by every program that uses the same
+`app` string, so an id like `chess` or `my-game` shares your lobby with strangers and their spam. Generate a long random
+id once (a UUID without dashes, or your game's name and 16 random hex digits) and keep it in your program. It is not a
+secret; it only has to be yours alone.
+
 The directory is public and anyone can publish to it, so it can be filled with fake rooms. Atyha makes that cost
 work instead of pretending to prevent it:
 

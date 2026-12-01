@@ -81,8 +81,9 @@ is opt-in; a password room is listed too and the password still decides who gets
 
 On public relays nothing can stop spam, so each announcement carries a *proof of work* (NIP-13: the host mines 18
 bits by default, a lister ignores anything under 16), entries expire 75 s after their last announcement, and a
-lister keeps at most 256 entries and 4 per key. All five implementations behave the same way and run the same
-test vectors. Details: #xref("protocol", anchor: "11-directory")[section 11], and #xref("security", anchor: "directory")[Security].
+lister keeps at most 256 entries and 4 per key. Use a long random application id of your own (not `chess` or `my-game`): the directory is shared with
+every program that uses the same id, so an obvious one puts strangers in your lobby. All five implementations
+behave the same way and run the same test vectors. Details: #xref("protocol", anchor: "11-directory")[section 11], and #xref("security", anchor: "directory")[Security].
 
 = Implementations <index:implementations>
 

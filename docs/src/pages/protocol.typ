@@ -44,6 +44,8 @@ The key words MUST, SHOULD and MAY are used as in RFC 2119.
 An *application id* `app` (a non-empty UTF-8 string, at most 64 bytes, such as `ngspades`; implementations
 refuse any other) separates applications: a code in one application never reaches a host of another.
 
+*Choose a random application id.* The id is the only thing that separates your application from the others: its rooms, and above all its directory (section 11), are shared with every program that uses the same string. A short or obvious id (`chess`, `my-game`) puts your lobby next to everyone else's, spam included. Generate a long random id once (16 or more random characters, such as a UUID without dashes, or `my-game-` followed by 16 hex digits) and keep it in your program. It is not a secret and costs nothing to publish: it only has to be yours alone.
+
 = 3. Room codes <protocol:3-room-codes>
 
 A code is 8 symbols from `A`. The alphabet leaves out every symbol people confuse (`I L O Q 0 1`, and `G S 2 6 8`,

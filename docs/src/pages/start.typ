@@ -16,7 +16,7 @@ import { hostPeers, joinPeer, displayCode } from 'atyha';
 
 // the host
 const host = hostPeers({
-  app: 'my-game',
+  app: 'my-game-3f9a6c1e7b2d4a80',    // your own long random id, not just 'my-game' (see below)
   password: '',                       // optional; any length
   onOpen: () => console.log('code', displayCode(host.code)),
   onPeer: (peer) => {
@@ -29,7 +29,9 @@ const peer = await joinPeer({ app: 'my-game', code: 'hk4m 7trw', password: '' })
 peer.reliable.send('hi');
 ```
 
-In Node pass `RTCPeerConnection` from `node-datachannel/polyfill`. Errors are
+*Pick a long random `app` id once and keep it.* It separates your rooms, and your lobby if you list rooms, from every
+other program that uses Atyha: a short id such as `my-game` is shared with whoever else chose it. In Node pass
+`RTCPeerConnection` from `node-datachannel/polyfill`. Errors are
 `JoinError` with a `code`: `bad_code`, `no_relay`, `no_room`,
 `wrong_password`, `rejected`, `no_answer`, `cancelled`.
 
