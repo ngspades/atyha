@@ -276,8 +276,8 @@ subscription (never the key of the room's own topic), and follow section 8 in ev
 
 ### 11.2 Messages
 
-The `content` is compact UTF-8 JSON. Writers emit the fields in the order shown; readers accept any order, ignore
-unknown fields, and ignore a message with a wrong type or value (as in section 6).
+The `content` is compact UTF-8 JSON. Writers emit the fields in the order shown; readers accept any order and
+ignore unknown fields. A message that does not satisfy every rule below is ignored.
 
 | t | fields | sent by |
 | --- | --- | --- |
@@ -291,8 +291,13 @@ unknown fields, and ignore a message with a wrong type or value (as in section 6
 {"v":1,"t":"ls"}
 ```
 
-- `code`: canonical form (section 3). `name`: a string of at most 32 Unicode code points with no control characters
-  (may be empty). `n`: players now, integer, `0 <= n <= max`. `max`: integer, `1 <= max <= 255`. `pw`: boolean.
+- Every field shown is required for its type (`room` without `pw` is not a message). `v` is the number 1.
+- `code`: a string in canonical form (section 3: exactly 8 symbols of `A`; no dash, no lower case, no spaces).
+- `name`: a string of at most 32 Unicode code points (not UTF-16 units: an emoji counts as one) with no control
+  character (Unicode category Cc: U+0000 to U+001F and U+007F to U+009F). It may be empty.
+- `n`, `max`: JSON numbers whose value is an integer, whatever the spelling (`1`, `1.0` and `1e0` are the same
+  number; `1.5` is not). `1 <= max <= 255`, `0 <= n <= max`.
+- `pw`: the JSON boolean `true` or `false` (not a number or a string).
 - `meta` is not carried: a listing is a hint, the room's own `meta` comes with the `pake` when a joiner joins.
 
 ### 11.3 Proof of work (NIP-13)
@@ -300,31 +305,51 @@ unknown fields, and ignore a message with a wrong type or value (as in section 6
 `room` and `gone` events MUST carry a proof of work, as in NIP-13: a tag `["nonce", "<counter>", "<target>"]`
 (both decimal strings) and an event `id` (NIP-01) with at least `target` leading zero bits. The writer searches
 `counter` from 0 upward until the `id` has the bits, then signs. A receiver counts the leading zero bits of the
-`id` itself (not the `target`) and ignores the event if the count is below its minimum. `ls` carries no proof.
+`id` itself (not the `target`) and ignores the event if the count is below its minimum, for `gone` as for `room`.
+`ls` carries no proof.
 
-A host mines `pow` bits (default 18) and a lister accepts from `minPow` bits (default 16). Mining is plain SHA-256
-over the serialized event, a few hundred thousand hashes at 18 bits: an implementation SHOULD NOT mine on the
-thread that draws frames (a worker, a thread, or small slices per poll).
+A host mines `pow` bits and a lister accepts from `minPow` bits. Both are integers from 1 to 40; the defaults are
+18 for a host and 16 for a lister. Mining is plain SHA-256 over the serialized event, a few hundred thousand
+hashes at 18 bits: an implementation SHOULD NOT mine on the thread that draws frames (a worker, a thread, or small
+slices per poll).
+
+On a relay transport a receiver MUST recompute the `id` from the event (NIP-01 serialization) and verify the BIP-340
+signature, and ignore the event if either fails: the rules of 11.5 are keyed on `pubkey`, which means nothing
+without the signature. An in-memory transport used for tests has no signatures and skips that check.
 
 ### 11.4 Host
 
+A host lists its room by giving, when it opens (or later, before opening): `name` (default empty), `players` (the
+`n`; default 1), `max` (required), `pw` (default: whether the room has a password) and `pow` (default 18). A value
+outside the ranges of 11.2 and 11.3 is an error reported to the caller (never clamped or truncated). After opening,
+the host can change `name`, `players` and `max` (`setListing`), which publishes a `room` at once; `pw` and `pow`
+stay as they were.
+
 1. When the room is open (section 7.2, step 1), subscribe to the directory and publish a `room`; publish it again
-   every 30 s, and whenever `n`, `max`, `name` or `pw` change.
-2. On an `ls`, publish a `room` after a random delay of 0 to 2 s, at most once per 10 s (a `room` sent for another
-   reason counts).
+   every 30 s, and whenever `setListing` changes something.
+2. On an `ls`, publish a `room` after a random delay of 0 to 2 s, unless a `room` was published in the 10 s before
+   (checked when the `ls` arrives and again when the delay ends). A `room` sent for any reason counts.
 3. When the room closes, publish a `gone` (best effort) and close the directory subscription.
 
 ### 11.5 Lister
 
 1. Subscribe to the directory with `since` of 60 s ago. Once subscribed on one relay, publish an `ls`, and again
    every 20 s while listing.
-2. Keep one entry per `code`: `{code, name, n, max, pw, pubkey, pow, seen}`. Accept a `room` only if it parses, its
-   `id` has at least `minPow` bits and its `created_at` is within 60 s of the clock.
-3. A `room` for a code that has an unexpired entry from another `pubkey` is ignored (first seen wins). From the same
-   `pubkey` it replaces the entry. A `gone` removes the entry only when its `pubkey` is the entry's.
-4. An entry expires 75 s after its last `room`.
-5. At most 256 entries and at most 4 per `pubkey`. When the list is full, a new entry replaces the entry with the
-   fewest `pow` bits only if it has more bits than that one; otherwise it is ignored.
+2. An entry is `{code, name, players, max, password, pow, seen, pubkey}`; `seen` is the local time at which the
+   last accepted `room` for the code was received. An entry **expires** when `now - seen >= 75 s`: it is checked
+   before every operation below and every time the list is read. Time moves only forward.
+3. A `room` is accepted only if it satisfies 11.2, its `id` has at least `minPow` bits (11.3) and its `created_at`
+   is within 60 s of the lister's clock (a difference of exactly 60 s is accepted, 61 s is not). Then, in order:
+   1. If an unexpired entry for `code` exists: when its `pubkey` differs from the event's, ignore the event
+      (first seen wins); otherwise replace `name`, `players`, `max`, `password`, `pow` and `seen`.
+   2. Otherwise (a new code): if the event's `pubkey` already holds 4 entries, ignore the event.
+   3. Otherwise, if the list holds 256 entries, find the entry with the fewest `pow` bits (among equals, the one
+      with the smallest `seen`, the oldest): the new entry replaces it only if its `pow` is strictly greater;
+      otherwise ignore the event.
+   4. Otherwise add the entry.
+4. A `gone` (with its proof of work, 11.3) removes the entry for its `code` only when the event's `pubkey` is the
+   entry's.
+5. The list is read sorted by `code`, ascending (byte order).
 6. A listing is a hint: the room may be gone or full. The lister joins through the normal exchange, and a failure
    (`no_room`, `rejected`) is expected.
 
