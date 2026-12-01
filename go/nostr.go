@@ -33,9 +33,10 @@ var DefaultRelays = []string{
 type NostrOptions struct {
 	// Relays to use; DefaultRelays when empty.
 	Relays []string
-	// VerifySignatures checks every received event's id and signature. Not
-	// needed for security (section 5 authenticates every message that
-	// matters), so off by default.
+	// VerifySignatures checks every received message event's id and
+	// signature. Not needed for security (section 5 authenticates every
+	// message that matters), so off by default. Directory events are always
+	// checked (NostrDirBus).
 	VerifySignatures bool
 	// DialTimeout per connection attempt; 10 s when zero.
 	DialTimeout time.Duration
@@ -63,9 +64,8 @@ func NostrBus(opts NostrOptions) BusFactory {
 }
 
 // NostrDirBus returns a factory of directory buses (spec section 11) on
-// public Nostr relays: events are checked (id against the content, and the
-// signature when VerifySignatures is set) and handed over with their
-// proof of work.
+// public Nostr relays: events are checked (id recomputed, BIP-340 signature
+// verified, always) and handed over with their proof of work.
 func NostrDirBus(opts NostrOptions) DirBusFactory {
 	return func(topic string, h DirBusHandlers) (DirBus, error) {
 		b, err := newNostrBus(opts, topic, relayHooks{
@@ -85,10 +85,11 @@ func NostrDirBus(opts NostrOptions) DirBusFactory {
 	}
 }
 
-// dirEventInfo checks that the id is the event's NIP-01 id and counts its
-// leading zero bits.
+// dirEventInfo checks the event (section 11.3: its id is recomputed from the
+// event and its BIP-340 signature is verified, always: the directory keys
+// its rules on pubkey) and counts the leading zero bits of its id.
 func dirEventInfo(ev Event) (EventInfo, bool) {
-	if EventID(ev.Pubkey, ev.CreatedAt, ev.Kind, ev.Tags, ev.Content) != ev.ID {
+	if VerifyEvent(ev) != nil {
 		return EventInfo{}, false
 	}
 	return EventInfo{ID: ev.ID, Pubkey: ev.Pubkey, CreatedAt: ev.CreatedAt, Pow: LeadingZeroBits(ev.ID)}, true

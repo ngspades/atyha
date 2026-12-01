@@ -390,18 +390,26 @@ namespace Atyha.Transport
         void OnEvent(JsonObject ev)
         {
             if (closing) return;
-            var pk = ev["pubkey"] == null ? null : ev["pubkey"].AsString;
+            var pk = Str(ev, "pubkey");
             if (pk == core.Pubkey) return; // our own, echoed back
-            var id = ev["id"].AsString;
-            var sig = ev["sig"] == null ? null : ev["sig"].AsString;
-            var content = ev["content"].AsString;
+            var id = Str(ev, "id");
+            var sig = Str(ev, "sig");
+            var content = Str(ev, "content");
             var tags = ev["tags"] as JsonArray;
-            var createdAt = (long)ev["created_at"].AsNumber;
-            if (pk == null || sig == null || tags == null || !IsHex(pk, 64) || !IsHex(id, 64) || !IsHex(sig, 128)) return;
+            var created = ev["created_at"] as JsonNumber;
+            if (pk == null || id == null || sig == null || content == null || tags == null || created == null) return;
+            if (!IsHex(pk, 64) || !IsHex(id, 64) || !IsHex(sig, 128)) return;
+            var createdAt = (long)created.Value;
             // the id must be the NIP-01 id of the event, and the signature must be the author's
             if (Nostr.EventId(pk, createdAt, Protocol.Kind, tags, content) != id) return;
             if (!Schnorr.Verify(Bytes.FromHex(pk), Bytes.FromHex(id), Bytes.FromHex(sig))) return;
             handlers.Message?.Invoke(content, new EventInfo { Id = id, Pubkey = pk, CreatedAt = createdAt, Pow = Pow.LeadingZeroBits(id) });
+        }
+
+        static string Str(JsonObject o, string key)
+        {
+            var v = o[key] as JsonString;
+            return v == null ? null : v.Value;
         }
 
         static bool IsHex(string s, int len)

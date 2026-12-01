@@ -652,9 +652,9 @@ int atyha_host_reject(atyha_host* h, const char* attempt, const char* reason)
     return host_reply(h, attempt, NJ_REJECT, "reason", reason ? reason : "refused");
 }
 
-void atyha_host_set_listing(atyha_host* h, const char* name, int n, int max, int pw, int pow)
+int atyha_host_set_listing(atyha_host* h, const char* name, int n, int max, int pw, int pow)
 {
-    if (h) nj_listing_configure(&h->listing, name, n, max, pw, pow);
+    return h ? nj_listing_configure(&h->listing, name, n, max, pw, pow) : -1;
 }
 
 void atyha_host_destroy(atyha_host* h)

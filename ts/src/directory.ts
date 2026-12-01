@@ -14,9 +14,9 @@ const enc = new TextEncoder();
 
 /** the host's default proof of work, bits (spec 11.3) */
 export const HOST_POW = 18;
-/** the lister's minimum, bits */
+/** the lister's default minimum, bits */
 export const LISTER_MIN_POW = 16;
-/** the largest proof of work a listing takes (mining grows as 2^bits) */
+/** the largest proof of work a listing takes, and the largest minimum a lister takes (mining grows as 2^bits) */
 export const MAX_POW = 40;
 const ANNOUNCE_MS = 30_000;
 const REPLY_GAP_MS = 10_000;
@@ -54,9 +54,10 @@ export type DirMessage = RoomMessage | GoneMessage | LsMessage;
 
 const CODE_RE = new RegExp(`^[${ALPHABET}]{${CODE_LENGTH}}$`);
 
-/** a name: at most 32 code points, no control characters, no lone surrogates (empty is fine) */
+/** a name: at most 32 code points, no control character U+0000 to U+001F and U+007F to U+009F (empty is fine) */
 export function validName(name: string): boolean {
-  return [...name].length <= 32 && !/[\p{Cc}\p{Cs}]/u.test(name);
+  // with the u flag the class matches only a LONE surrogate (a valid pair is one astral code point)
+  return [...name].length <= 32 && !/\p{Cc}/u.test(name) && !/[\ud800-\udfff]/u.test(name);
 }
 
 function isInt(v: unknown): v is number {
@@ -108,25 +109,26 @@ export interface ListingState {
   pow: number;
 }
 
-/** throws when the listing cannot be sent (spec 11.2 ranges) */
+/** throws when the listing cannot be sent (spec 11.2 and 11.3 ranges); nothing is clamped */
 export function checkListing(s: ListingState): void {
-  if (!validName(s.name)) throw new Error('atyha: the listed name is at most 32 characters, with no control characters');
+  if (typeof s.name !== 'string' || !validName(s.name)) throw new Error('atyha: the listed name is at most 32 characters, with no control characters');
   if (!isInt(s.max) || s.max < 1 || s.max > 255) throw new Error('atyha: the listed max is an integer from 1 to 255');
   if (!isInt(s.players) || s.players < 0 || s.players > s.max) throw new Error('atyha: the listed players are an integer from 0 to max');
   if (typeof s.password !== 'boolean') throw new Error('atyha: the listed password is a boolean');
-  if (!isInt(s.pow) || s.pow < 0 || s.pow > MAX_POW) throw new Error(`atyha: the listing proof of work is an integer from 0 to ${MAX_POW} bits`);
+  if (!isInt(s.pow) || s.pow < 1 || s.pow > MAX_POW) throw new Error(`atyha: the listing proof of work is an integer from 1 to ${MAX_POW} bits`);
 }
 
 /** the options of Host: what it lists, and where (a directory bus, the relays by default) */
 export interface Listed {
+  /** up to 32 code points, no control characters; default "" */
   name?: string;
-  /** 1 to 255; default 2 */
-  max?: number;
+  /** the room's size: an integer from 1 to 255. Required */
+  max: number;
   /** players now, the host included; default 1 */
   players?: number;
   /** default: whether the host was given a password */
   password?: boolean;
-  /** bits of proof of work, default 18 (spec 11.3) */
+  /** bits of proof of work, 1 to 40; default 18 (spec 11.3) */
   pow?: number;
   dirBus?: DirBusFactory;
 }
@@ -142,13 +144,15 @@ export interface AnnouncerOptions {
 
 /**
  * The host's side (spec 11.4): announces the room on open, every 30 s, on every change, answers `ls` after a
- * random 0 to 2 s (at most once per 10 s), and says `gone` when the room closes. Publishing is queued: one
- * event is mined at a time, and a change while one waits is sent once, with the latest state.
+ * random 0 to 2 s unless a `room` was published in the 10 s before (checked again when the delay ends), and says
+ * `gone` when the room closes. Publishing is queued: one event is mined at a time, and a change while one waits
+ * is sent once, with the latest state.
  */
 export class DirAnnouncer {
   private opts: AnnouncerOptions;
   private bus?: DirBus;
   private active = false;
+  private closed = false;
   private queue: Promise<void> = Promise.resolve();
   private roomQueued = false;
   private lastSent = 0;
@@ -161,7 +165,7 @@ export class DirAnnouncer {
 
   /** the room is open: start listing */
   start() {
-    if (this.bus) return;
+    if (this.bus || this.closed) return;
     this.active = true;
     this.bus = this.opts.bus(dirTopicOf(this.opts.app), {
       message: (content) => {
@@ -182,6 +186,7 @@ export class DirAnnouncer {
 
   /** the room closes: `gone` (best effort), then the directory subscription ends */
   close() {
+    this.closed = true;
     if (!this.bus || !this.active) return;
     this.active = false;
     clearInterval(this.timer);
@@ -194,13 +199,17 @@ export class DirAnnouncer {
     });
   }
 
+  /** a `room` was published in the last REPLY_GAP_MS */
+  private recent(): boolean {
+    return Date.now() - this.lastSent < REPLY_GAP_MS;
+  }
+
   private scheduleReply() {
-    if (!this.active || this.replyTimer) return;
-    const wait = Math.max(Math.random() * REPLY_JITTER_MS, this.lastSent + REPLY_GAP_MS - Date.now());
+    if (!this.active || this.replyTimer || this.recent()) return;
     this.replyTimer = setTimeout(() => {
       this.replyTimer = undefined;
-      this.room();
-    }, wait);
+      if (!this.recent()) this.room();
+    }, Math.random() * REPLY_JITTER_MS);
   }
 
   private room() {
@@ -234,7 +243,7 @@ export interface RoomEntry {
   password: boolean;
   /** leading zero bits of the room's last event id */
   pow: number;
-  /** when its last room message was received (ms since the epoch) */
+  /** when its last room message was received (ms since the epoch, on the lister's clock) */
   seen: number;
 }
 
@@ -244,7 +253,7 @@ interface Entry extends RoomEntry {
 
 export interface ListOptions {
   app: string;
-  /** bits of proof of work a message needs, default 16 */
+  /** bits of proof of work a message needs, 1 to 40; default 16. Anything else throws */
   minPow?: number;
   /** the directory bus; by default the relays of nostrDirBus */
   bus?: DirBusFactory;
@@ -253,12 +262,12 @@ export interface ListOptions {
   log?(line: string): void;
   /** called whenever the list changes (a room added, changed, gone or expired) */
   onChange?(rooms: RoomEntry[]): void;
-  /** the clock in ms, for tests */
+  /** the clock in ms, for tests; the lister never lets its time go back */
   now?(): number;
 }
 
 export interface RoomList {
-  /** the open rooms now */
+  /** the open rooms now, sorted by code (byte order) */
   rooms(): RoomEntry[];
   close(): void;
 }
@@ -266,7 +275,13 @@ export interface RoomList {
 /** lists the rooms of an application; the list is a hint: a room may be gone or full */
 export function listRooms(options: ListOptions): RoomList {
   const minPow = options.minPow ?? LISTER_MIN_POW;
-  const now = options.now ?? Date.now;
+  if (!isInt(minPow) || minPow < 1 || minPow > MAX_POW) throw new Error(`atyha: minPow is an integer from 1 to ${MAX_POW} bits`);
+  const readNow = options.now ?? Date.now;
+  let last = -Infinity;
+  const clock = (): number => {
+    last = Math.max(last, readNow());
+    return last;
+  };
   const entries = new Map<string, Entry>();
   const bus = (options.bus ?? nostrDirBus({ relays: options.relays, WebSocket: options.WebSocket }))(dirTopicOf(options.app), {
     message: (content, info) => receive(content, info),
@@ -278,7 +293,7 @@ export function listRooms(options: ListOptions): RoomList {
   });
   let lsTimer: ReturnType<typeof setInterval> | undefined;
   const sweep = setInterval(() => {
-    if (expire(now())) notify();
+    if (expire(clock())) notify();
   }, 5_000);
   let closed = false;
 
@@ -288,6 +303,7 @@ export function listRooms(options: ListOptions): RoomList {
 
   const notify = () => options.onChange?.(list());
 
+  /** drops the entries whose last room is 75 s old or more; true when any went */
   function expire(t: number): boolean {
     let any = false;
     for (const [code, e] of entries) {
@@ -299,9 +315,10 @@ export function listRooms(options: ListOptions): RoomList {
     return any;
   }
 
-  function lowest(list: Entry[]): Entry {
+  /** the entry with the fewest bits; among equals the oldest (smallest seen) */
+  function weakest(list: Entry[]): Entry {
     let low = list[0];
-    for (const e of list) if (e.pow < low.pow || (e.pow === low.pow && e.seen < low.seen)) low = e;
+    for (const e of list) if (e.pow < low.pow || (e.pow === low.pow && (e.seen < low.seen || (e.seen === low.seen && e.code < low.code)))) low = e;
     return low;
   }
 
@@ -310,7 +327,7 @@ export function listRooms(options: ListOptions): RoomList {
     const m = parseDirMessage(content);
     if (!m || m.t === 'ls') return;
     if (info.pow < minPow) return;
-    const t = now();
+    const t = clock();
     if (Math.abs(info.createdAt - t / 1000) > SKEW_S) return;
     expire(t);
 
@@ -331,15 +348,11 @@ export function listRooms(options: ListOptions): RoomList {
       return;
     }
 
-    const all = [...entries.values()];
-    const mine = all.filter((e) => e.pubkey === info.pubkey);
+    // a new code: a key holds at most 4 entries (no eviction inside the key), and the list at most 256
+    if ([...entries.values()].filter((e) => e.pubkey === info.pubkey).length >= MAX_PER_PUBKEY) return;
     let evict: Entry | undefined;
-    if (mine.length >= MAX_PER_PUBKEY) {
-      const low = lowest(mine);
-      if (info.pow <= low.pow) return;
-      evict = low;
-    } else if (all.length >= MAX_ENTRIES) {
-      const low = lowest(all);
+    if (entries.size >= MAX_ENTRIES) {
+      const low = weakest([...entries.values()]);
       if (info.pow <= low.pow) return;
       evict = low;
     }
@@ -358,8 +371,10 @@ export function listRooms(options: ListOptions): RoomList {
   }
 
   function list(): RoomEntry[] {
-    expire(now());
-    return [...entries.values()].map(({ pubkey: _pubkey, ...e }) => ({ ...e }));
+    expire(clock());
+    return [...entries.values()]
+      .sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0))
+      .map(({ pubkey: _pubkey, ...e }) => ({ ...e }));
   }
 
   return {

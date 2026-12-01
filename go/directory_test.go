@@ -3,6 +3,7 @@ package atyha
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,8 +32,18 @@ func (c *fakeClock) Add(d time.Duration) {
 	c.t = c.t.Add(d)
 }
 
+// clockBase is the start of every fake clock: whole seconds.
+var clockBase = time.Unix(1764547200, 0)
+
 func newFakeClock() *fakeClock {
-	return &fakeClock{t: time.Unix(1764547200, 0)}
+	return &fakeClock{t: clockBase}
+}
+
+// SetMillis sets the clock to ms milliseconds after clockBase.
+func (c *fakeClock) SetMillis(ms int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = clockBase.Add(time.Duration(ms) * time.Millisecond)
 }
 
 // codeN is the i-th code of the alphabet, distinct for i < 25^8.
@@ -99,6 +110,51 @@ type dirVectors struct {
 		ID   string     `json:"id"`
 		Bits int        `json:"bits"`
 	} `json:"pow_below"`
+	Parse []struct {
+		Text  string `json:"text"`
+		Valid bool   `json:"valid"`
+		Note  string `json:"note"`
+	} `json:"parse"`
+	ListingValid   []vecListing  `json:"listing_valid"`
+	ListingInvalid []vecListing  `json:"listing_invalid"`
+	Scenarios      []vecScenario `json:"scenarios"`
+}
+
+// vecListing is a host listing as the vectors give it.
+type vecListing struct {
+	Name    string `json:"name"`
+	Players int    `json:"players"`
+	Max     int    `json:"max"`
+	Pow     int    `json:"pow"`
+	Note    string `json:"note"`
+}
+
+type vecScenario struct {
+	Name   string `json:"name"`
+	MinPow int    `json:"min_pow"`
+	Events []struct {
+		At     int64  `json:"at"`
+		Pubkey string `json:"pubkey"`
+		Pow    int    `json:"pow"`
+		Offset int64  `json:"offset"`
+		Text   string `json:"text"`
+	} `json:"events"`
+	Checks []struct {
+		At      int64     `json:"at"`
+		Count   *int      `json:"count"`
+		Has     []string  `json:"has"`
+		Missing []string  `json:"missing"`
+		Rooms   []vecRoom `json:"rooms"`
+	} `json:"checks"`
+}
+
+type vecRoom struct {
+	Code     string  `json:"code"`
+	Name     *string `json:"name"`
+	Players  int     `json:"players"`
+	Max      int     `json:"max"`
+	Password bool    `json:"password"`
+	Pow      int     `json:"pow"`
 }
 
 func loadDirVectors(t *testing.T) dirVectors {
@@ -214,6 +270,9 @@ func TestParseDirMessageValid(t *testing.T) {
 		`{"t":"room","pw":false,"max":255,"n":255,"name":"x","code":"HK4M7TRW","v":1,"extra":[1,2]}`,
 		`{"v":1,"t":"room","code":"HK4M7TRW","name":"` + strings.Repeat("é", 32) + `","n":1,"max":2,"pw":false}`,
 		`{"v":1,"t":"ls","unknown":{"x":1}}`,
+		`{"v":1.0,"t":"ls"}`,
+		`{"v":1,"t":"room","code":"HK4M7TRW","name":"x","n":1.0,"max":2e0,"pw":true}`,
+		`{"v":1,"t":"room","code":"HK4M7TRW","name":"x","n":0.0e1,"max":20e-1,"pw":false}`,
 	}
 	for _, text := range ok {
 		if _, valid := ParseDirMessage(text); !valid {
@@ -230,7 +289,6 @@ func TestParseDirMessageInvalid(t *testing.T) {
 		``, `[]`, `null`, `{`, `"room"`,
 		`{"v":2,"t":"ls"}`,
 		`{"v":"1","t":"ls"}`,
-		`{"v":1.0,"t":"ls"}`,
 		`{"t":"ls"}`,
 		`{"v":1}`,
 		`{"v":1,"t":"hello"}`,
@@ -257,6 +315,14 @@ func TestParseDirMessageInvalid(t *testing.T) {
 		roomText(`"HK4M7TRW"`, `"a"`, `"1"`, "2", "false"),
 		roomText(`"HK4M7TRW"`, `"a"`, "1", "2", `"false"`),
 		roomText(`"HK4M7TRW"`, `"a"`, "1", "2", "1"),
+		roomText(`"HK4M7TRW"`, `null`, "1", "2", "false"),
+		roomText(`"HK4M7TRW"`, `"a"`, "null", "2", "false"),
+		roomText(`"HK4M7TRW"`, `"a"`, "1", "2", "null"),
+		roomText(`"HK4M7TRW"`, `"a"`, "2.0000000000000000000001", "2", "false"),
+		roomText(`"HK4M7TRW"`, `"a"`, "-0.5", "2", "false"),
+		roomText(`"HK4M7TRW"`, `"a"`, "1e400", "2", "false"),
+		`{"v":1,"t":"gone","code":null}`,
+		`{"v":1,"t":null}`,
 		`{"v":1,"t":"room","code":"HK4M7TRW","n":1,"max":2,"pw":false}`, // no name
 		`{"v":1,"t":"room","code":"HK4M7TRW","name":"a","max":2,"pw":false}`,
 		`{"v":1,"t":"room","code":"HK4M7TRW","name":"a","n":1,"pw":false}`,
@@ -418,31 +484,87 @@ func TestListerOnChangeAndRooms(t *testing.T) {
 
 // ---- the host side (section 11.4) ----
 
-func TestListingValidation(t *testing.T) {
+func ip(n int) *int { return &n }
+
+func bp(b bool) *bool { return &b }
+
+// Every listing of the vectors goes through the host's listing rules.
+func TestDirectoryListingVectors(t *testing.T) {
+	v := loadDirVectors(t)
+	if len(v.ListingValid) == 0 || len(v.ListingInvalid) == 0 {
+		t.Fatal("no listing vectors")
+	}
+	for _, c := range v.ListingValid {
+		l := Listing{Name: c.Name, Max: c.Max, Players: ip(c.Players), Pow: ip(c.Pow)}
+		if _, err := resolveListing(l, false); err != nil {
+			t.Errorf("valid listing %+v rejected: %v", c, err)
+		}
+	}
+	for _, c := range v.ListingInvalid {
+		l := Listing{Name: c.Name, Max: c.Max, Players: ip(c.Players), Pow: ip(c.Pow)}
+		if _, err := resolveListing(l, false); err == nil {
+			t.Errorf("invalid listing accepted (%s): %+v", c.Note, c)
+		}
+		// and a host refuses to open with it
+		if _, err := NewHost(HostOptions{App: "test", OnOffer: nilOffer, Bus: MemoryHub(), Listed: &l}); err == nil {
+			t.Errorf("host accepted listing (%s)", c.Note)
+		}
+	}
+}
+
+func TestListingDefaults(t *testing.T) {
+	r, err := resolveListing(Listing{Max: 2}, true)
+	if err != nil || r.name != "" || r.players != 1 || r.pow != DefaultHostPow || !r.pw {
+		t.Errorf("defaults %+v %v", r, err)
+	}
+	r, err = resolveListing(Listing{Max: 2}, false)
+	if err != nil || r.pw {
+		t.Errorf("no password %+v %v", r, err)
+	}
+	r, err = resolveListing(Listing{Max: 2, Password: bp(false), Players: ip(0), Pow: ip(40)}, true)
+	if err != nil || r.pw || r.players != 0 || r.pow != 40 {
+		t.Errorf("explicit values %+v %v", r, err)
+	}
+	if _, err := resolveListing(Listing{}, false); err == nil {
+		t.Error("max is required")
+	}
+	if _, err := resolveListing(Listing{Max: 2, Pow: ip(0)}, false); err == nil {
+		t.Error("pow 0 given explicitly is an error, not the default")
+	}
+}
+
+func TestJSONInteger(t *testing.T) {
+	ok := map[string]int{"0": 0, "-0": 0, "-0.0": 0, "1": 1, "1.0": 1, "1e0": 1, "2e0": 2, "10e-1": 1,
+		"255": 255, "2.55e2": 255, "256": 256, "2.56e2": 256, "1000": 1000, "10000": maxJSONInt, "1e9999999": maxJSONInt, "-1": -1, "-1.00": -1}
+	for in, want := range ok {
+		got, valid := jsonInteger(json.RawMessage(in))
+		if !valid || got != want {
+			t.Errorf("%s: %d %v, want %d", in, got, valid, want)
+		}
+	}
+	for _, in := range []string{"1.5", "-1.5", "1e-1", "0.0000001", `"1"`, "true", "null", "", "[1]", "1.0000000000000000000001", "1e-99999999999999999999"} {
+		if _, valid := jsonInteger(json.RawMessage(in)); valid {
+			t.Errorf("%q read as an integer", in)
+		}
+	}
+}
+
+func TestListingValidationRules(t *testing.T) {
 	bad := []Listing{
 		{Name: "a", Max: 0},
 		{Name: "a", Max: 256},
-		{Name: "a", Max: 2, Players: 3},
-		{Name: "a", Max: 2, Players: -1},
+		{Name: "a", Max: 2, Players: ip(3)},
+		{Name: "a", Max: 2, Players: ip(-1)},
 		{Name: "a\x07", Max: 2},
 		{Name: strings.Repeat("a", 33), Max: 2},
-		{Name: "a", Max: 2, Pow: -1},
-		{Name: "a", Max: 2, Pow: maxPow + 1},
+		{Name: "a", Max: 2, Pow: ip(-1)},
+		{Name: "a", Max: 2, Pow: ip(0)},
+		{Name: "a", Max: 2, Pow: ip(maxPow + 1)},
 	}
 	for _, l := range bad {
 		if _, err := NewHost(HostOptions{App: "test", OnOffer: nilOffer, Bus: MemoryHub(), Listed: &l}); err == nil {
 			t.Errorf("accepted %+v", l)
 		}
-	}
-	d := &hostDirectory{pwSet: true}
-	r, err := d.resolve(Listing{Name: "a", Max: 2})
-	if err != nil || r.Pow != DefaultHostPow || !*r.Password {
-		t.Errorf("defaults %+v %v", r, err)
-	}
-	no := false
-	r, _ = d.resolve(Listing{Name: "a", Max: 2, Password: &no})
-	if *r.Password {
-		t.Error("an explicit password flag was overridden")
 	}
 }
 
@@ -455,7 +577,7 @@ func TestHostAnswersLsAtMostOncePer10s(t *testing.T) {
 	dir := DirMemoryHub()
 	host, err := NewHost(HostOptions{
 		App: "test", Bus: MemoryHub(), OnOffer: nilOffer,
-		Listed:    &Listing{Name: "x", Max: 2, Pow: 8, DirBus: dir},
+		Listed:    &Listing{Name: "x", Max: 2, Pow: ip(8), DirBus: dir},
 		dirClock:  clk.Now,
 		dirJitter: func() time.Duration { return 0 },
 	})
@@ -494,9 +616,9 @@ func TestHostAnswersLsAtMostOncePer10s(t *testing.T) {
 	ask(2)
 }
 
-// SetListing announces changes at once, unlisting sends gone, and listing
-// again brings the room back.
-func TestHostSetListingAndUnlist(t *testing.T) {
+// SetListing announces changes of name, players and max at once; pw and pow
+// stay; a bad value is an error and changes nothing; a closed host refuses.
+func TestHostSetListing(t *testing.T) {
 	dir := DirMemoryHub()
 	lister, err := ListRooms(context.Background(), ListOptions{App: "test", MinPow: 8, Bus: dir})
 	if err != nil {
@@ -505,7 +627,7 @@ func TestHostSetListingAndUnlist(t *testing.T) {
 	defer lister.Close()
 	host, err := NewHost(HostOptions{
 		App: "test", Password: "pw", Bus: MemoryHub(), OnOffer: nilOffer,
-		Listed: &Listing{Name: "A", Max: 2, Players: 1, Pow: 8, DirBus: dir},
+		Listed: &Listing{Name: "A", Max: 2, Players: ip(1), Pow: ip(8), DirBus: dir},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -518,29 +640,49 @@ func TestHostSetListingAndUnlist(t *testing.T) {
 		return r != nil && r.Name == "A" && r.Players == 1 && r.Password && r.Pow >= 8
 	})
 
-	no := false
-	if err := host.SetListing(&Listing{Name: "B", Max: 2, Players: 2, Pow: 8, Password: &no}); err != nil {
+	// pw and pow are not changed by SetListing
+	if err := host.SetListing(Listing{Name: "B", Max: 2, Players: ip(2), Password: bp(false), Pow: ip(20)}); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "the change is announced", func() bool {
 		r := find(lister.Rooms(), code)
-		return r != nil && r.Name == "B" && r.Players == 2 && !r.Password
+		return r != nil && r.Name == "B" && r.Players == 2 && r.Password && r.Pow >= 8
 	})
 
-	if err := host.SetListing(nil); err != nil {
-		t.Fatal(err)
+	// bad values change nothing
+	if err := host.SetListing(Listing{Name: "\x01", Max: 2}); err == nil {
+		t.Error("a bad name was accepted")
 	}
-	waitFor(t, "unlisting sends gone", func() bool { return find(lister.Rooms(), code) == nil })
+	if err := host.SetListing(Listing{Name: "C", Max: 0}); err == nil {
+		t.Error("a missing max was accepted")
+	}
+	if r := find(lister.Rooms(), code); r == nil || r.Name != "B" {
+		t.Errorf("a refused change was applied: %+v", r)
+	}
+}
 
-	if err := host.SetListing(&Listing{Name: "C", Max: 2, Pow: 8}); err != nil {
+// Closing the host sends gone, and a closed host refuses a listing.
+func TestHostCloseSendsGoneAndRefusesListing(t *testing.T) {
+	dir := DirMemoryHub()
+	lister, err := ListRooms(context.Background(), ListOptions{App: "test", MinPow: 8, Bus: dir})
+	if err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "listed again", func() bool {
-		r := find(lister.Rooms(), code)
-		return r != nil && r.Name == "C"
+	defer lister.Close()
+	host, err := NewHost(HostOptions{
+		App: "test", Bus: MemoryHub(), OnOffer: nilOffer,
+		Listed: &Listing{Name: "A", Max: 2, Pow: ip(8), DirBus: dir},
 	})
-	if err := host.SetListing(&Listing{Name: "\x01", Max: 2}); err == nil {
-		t.Error("a bad listing was accepted")
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-host.Opened()
+	code := host.Code()
+	waitFor(t, "the room is listed", func() bool { return find(lister.Rooms(), code) != nil })
+	host.Close()
+	waitFor(t, "gone removes the room", func() bool { return find(lister.Rooms(), code) == nil })
+	if err := host.SetListing(Listing{Name: "A", Max: 2}); err != ErrHostClosed {
+		t.Errorf("SetListing after close: %v", err)
 	}
 }
 
@@ -556,7 +698,7 @@ func TestDirectoryEndToEnd(t *testing.T) {
 
 	host, err := NewHost(HostOptions{
 		App: "test", Password: "secret", Bus: MemoryHub(), OnOffer: nilOffer,
-		Listed: &Listing{Name: "Sala do Gustavo", Max: 2, Players: 1, Pow: 8, DirBus: dir},
+		Listed: &Listing{Name: "Sala do Gustavo", Max: 2, Players: ip(1), Pow: ip(8), DirBus: dir},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -600,7 +742,103 @@ func TestListRoomsValidation(t *testing.T) {
 	if _, err := ListRooms(context.Background(), ListOptions{}); err == nil {
 		t.Error("no app")
 	}
-	if _, err := ListRooms(context.Background(), ListOptions{App: "test", MinPow: 41}); err == nil {
-		t.Error("minPow 41")
+	for _, minPow := range []int{-1, 41} {
+		if _, err := ListRooms(context.Background(), ListOptions{App: "test", MinPow: minPow}); err == nil {
+			t.Errorf("minPow %d accepted", minPow)
+		}
+	}
+	l, err := ListRooms(context.Background(), ListOptions{App: "test", MinPow: 40, Bus: DirMemoryHub()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.Close()
+}
+
+// runScenario replays a scenario of the vectors through a Lister on a fake
+// bus with a fake clock, and checks what the vectors ask for.
+func runScenario(t *testing.T, s vecScenario) {
+	t.Helper()
+	clk := newFakeClock()
+	var handlers DirBusHandlers
+	factory := func(topic string, h DirBusHandlers) (DirBus, error) {
+		handlers = h
+		return fakeDirBus{}, nil
+	}
+	l, err := ListRooms(context.Background(), ListOptions{App: "test", MinPow: s.MinPow, Bus: factory, clock: clk.Now})
+	if err != nil {
+		t.Fatalf("%s: %v", s.Name, err)
+	}
+	defer l.Close()
+
+	next := 0
+	deliverUpTo := func(at int64) {
+		for next < len(s.Events) && s.Events[next].At <= at {
+			ev := s.Events[next]
+			clk.SetMillis(ev.At)
+			info := EventInfo{ID: fmt.Sprintf("event-%d", next), Pubkey: ev.Pubkey, CreatedAt: clk.Now().Unix() + ev.Offset, Pow: ev.Pow}
+			handlers.Message(ev.Text, info)
+			next++
+		}
+	}
+	for _, c := range s.Checks {
+		deliverUpTo(c.At)
+		clk.SetMillis(c.At)
+		rooms := l.Rooms()
+		where := fmt.Sprintf("%s at %d", s.Name, c.At)
+		if c.Count != nil && len(rooms) != *c.Count {
+			t.Errorf("%s: count %d, want %d", where, len(rooms), *c.Count)
+		}
+		for _, code := range c.Has {
+			if find(rooms, code) == nil {
+				t.Errorf("%s: %s missing", where, code)
+			}
+		}
+		for _, code := range c.Missing {
+			if find(rooms, code) != nil {
+				t.Errorf("%s: %s present", where, code)
+			}
+		}
+		if c.Rooms == nil {
+			continue
+		}
+		if len(rooms) != len(c.Rooms) {
+			t.Errorf("%s: %d rooms %+v, want %d", where, len(rooms), rooms, len(c.Rooms))
+			continue
+		}
+		for i, want := range c.Rooms {
+			got := rooms[i]
+			if got.Code != want.Code || got.Players != want.Players || got.Max != want.Max ||
+				got.Password != want.Password || got.Pow != want.Pow || (want.Name != nil && got.Name != *want.Name) {
+				t.Errorf("%s: room %d is %+v, want %+v", where, i, got, want)
+			}
+		}
+	}
+}
+
+// fakeDirBus carries nothing: the scenarios hand events to the lister.
+type fakeDirBus struct{}
+
+func (fakeDirBus) Publish(string, int) {}
+func (fakeDirBus) Close()              {}
+
+func TestDirectoryScenarios(t *testing.T) {
+	v := loadDirVectors(t)
+	if len(v.Scenarios) == 0 {
+		t.Fatal("no scenarios")
+	}
+	for _, s := range v.Scenarios {
+		runScenario(t, s)
+	}
+}
+
+func TestDirectoryParseVectors(t *testing.T) {
+	v := loadDirVectors(t)
+	if len(v.Parse) == 0 {
+		t.Fatal("no parse vectors")
+	}
+	for _, c := range v.Parse {
+		if _, valid := ParseDirMessage(c.Text); valid != c.Valid {
+			t.Errorf("%s: %q valid=%v, want %v", c.Note, c.Text, valid, c.Valid)
+		}
 	}
 }

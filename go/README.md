@@ -128,17 +128,19 @@ password room is listed too (with `pw` set; the password still decides who gets 
 proof of work (NIP-13): hosts mine 18 bits by default, listers accept 16 or more, and the mining runs in the
 background so it never blocks a call.
 
-Host (listing is optional; `SetListing` changes it, `nil` unlists and sends `gone`):
+Host (listing is optional; `Max` is required, the other fields default; `SetListing` changes name, players and
+max once listed, and closing the host sends `gone`):
 
 ```go
+one, two := 1, 2
 host, err := atyha.NewHost(atyha.HostOptions{
 	App:      "my-game",
 	Password: pw,
 	OnOffer:  onOffer,
-	Listed:   &atyha.Listing{Name: "Sala do Gustavo", Max: 4, Players: 1}, // Pow 0 means 18 bits
+	Listed:   &atyha.Listing{Name: "Sala do Gustavo", Max: 4, Players: &one}, // Pow nil: 18 bits
 })
 // when the room fills up or someone leaves:
-host.SetListing(&atyha.Listing{Name: "Sala do Gustavo", Max: 4, Players: 2})
+host.SetListing(atyha.Listing{Name: "Sala do Gustavo", Max: 4, Players: &two})
 ```
 
 Lister:
@@ -160,6 +162,8 @@ for _, r := range lister.Rooms() { // sorted by code
 A listing lasts 75 s without a new announcement (hosts announce every 30 s). A lister keeps one entry per code (the
 first pubkey wins), at most 256 entries and 4 per pubkey, and drops the weakest entry only for one with more
 proof-of-work bits. `Listing.DirBus` and `ListOptions.Bus` take the transport (`DirMemoryHub()` in tests).
+`Listing.Players`, `Password` and `Pow` are pointers: nil means the default (1 player, a password when the host has
+one, 18 bits); an explicit value is checked, never clamped.
 
 ## Tests
 

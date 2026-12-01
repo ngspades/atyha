@@ -55,7 +55,7 @@ public:
 	void poll();
 	bool answer(const String &p_attempt, const String &p_sdp);
 	bool reject(const String &p_attempt, const String &p_reason);
-	void set_listing(const String &p_name, int p_players, int p_max, bool p_password, int p_pow = 0);
+	Error set_listing(const String &p_name, int p_players, int p_max, bool p_password, int p_pow = 0);
 	void close();
 	bool is_open() const;
 	String get_code() const;

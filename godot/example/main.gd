@@ -126,7 +126,11 @@ func _on_peer(peer: AtyhaPeers.Peer) -> void:
 func _update_listing() -> void:
 	if listing_name == "" or not hosting or not peers.host_obj or not peers.host_obj.is_open():
 		return
-	peers.host_obj.set_listing(listing_name, peers.peers.size(), listing_max, listing_password)
+	# players is 0..max: a full room is listed as full, never above max
+	var players := mini(peers.peers.size(), listing_max)
+	var err := peers.host_obj.set_listing(listing_name, players, listing_max, listing_password)
+	if err != OK:
+		_say("FAILED listing %s (--max must be 1..255, --list at most 32 characters)" % error_string(err))
 
 
 func _start_list(app: String, seconds: float) -> void:
@@ -134,6 +138,7 @@ func _start_list(app: String, seconds: float) -> void:
 	var err := lister.open(app)
 	if err != OK:
 		_say("FAILED list %s" % error_string(err))
+		lister = null
 		get_tree().quit(2)
 		return
 	list_t0 = Time.get_ticks_msec()

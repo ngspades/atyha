@@ -14,7 +14,6 @@ import (
 	"errors"
 	"fmt"
 	"math/bits"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -33,7 +32,7 @@ const (
 
 // Proof of work in bits (section 11.3).
 const (
-	// DefaultHostPow is what a host mines (Listing.Pow zero).
+	// DefaultHostPow is what a host mines (Listing.Pow nil).
 	DefaultHostPow = 18
 	// DefaultMinPow is what a lister accepts (ListOptions.MinPow zero).
 	DefaultMinPow = 16
@@ -52,7 +51,6 @@ const (
 	dirAnnounceEvery = 30 * time.Second
 	dirLsEvery       = 20 * time.Second
 	dirReplyGap      = 10 * time.Second
-	dirReplyDelay    = 2 * time.Second
 )
 
 // DirTopicOf is the topic of an application's directory (section 11.1).
@@ -100,13 +98,28 @@ func mineTags(ctx context.Context, pubkey string, createdAt int64, base [][]stri
 	}
 }
 
-// validName: at most 32 code points, no control characters (section 11.2).
+// validName: at most 32 code points, valid UTF-8, no control characters
+// (section 11.2).
 func validName(s string) bool {
-	if utf8.RuneCountInString(s) > dirMaxName {
+	if !utf8.ValidString(s) || utf8.RuneCountInString(s) > dirMaxName {
 		return false
 	}
 	for _, r := range s {
 		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+
+// isCanonicalCode: exactly 8 symbols of the alphabet, no dash, no lower case
+// (section 11.2, section 3).
+func isCanonicalCode(s string) bool {
+	if len(s) != CodeLength {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if strings.IndexByte(Alphabet, s[i]) < 0 {
 			return false
 		}
 	}
@@ -143,11 +156,133 @@ func (m DirMessage) Encode() string {
 	return b.String()
 }
 
-var uintText = regexp.MustCompile(`^(0|[1-9][0-9]{0,4})$`)
+// maxJSONInt stands for any integer too large for the protocol's ranges.
+const maxJSONInt = 1 << 20
 
-// ParseDirMessage checks a directory message strictly: v is 1, t is a known
-// type, and each field of that type is present with the right type and
-// value. Unknown fields are ignored.
+// jsonInteger reads a JSON number whose value is an integer, whatever its
+// spelling (1, 1.0, 1e0 are the same). It returns the value, clipped to
+// -1 or maxJSONInt when it is outside the range the protocol can use, and
+// false when raw is not a number or its value is not an integer.
+func jsonInteger(raw json.RawMessage) (int, bool) {
+	if len(raw) == 0 || raw[0] == '"' {
+		return 0, false
+	}
+	var num json.Number
+	if json.Unmarshal(raw, &num) != nil || num == "" {
+		return 0, false
+	}
+	s := string(num)
+	neg := strings.HasPrefix(s, "-")
+	s = strings.TrimPrefix(s, "-")
+	mant, exp := s, ""
+	if i := strings.IndexAny(s, "eE"); i >= 0 {
+		mant, exp = s[:i], s[i+1:]
+	}
+	whole, frac := mant, ""
+	if i := strings.IndexByte(mant, '.'); i >= 0 {
+		whole, frac = mant[:i], mant[i+1:]
+	}
+	digits := strings.TrimLeft(whole+frac, "0")
+	if digits == "" {
+		return 0, true // zero, whatever its spelling
+	}
+	e := 0
+	if exp != "" {
+		n, err := strconv.Atoi(exp)
+		if err != nil || n > 100000 || n < -100000 {
+			if strings.HasPrefix(exp, "-") {
+				return 0, false // a tiny non-zero value is no integer
+			}
+			return sign(maxJSONInt, neg), true
+		}
+		e = n
+	}
+	// the value is digits * 10^shift
+	shift := e - len(frac)
+	L := len(digits)
+	if shift >= 0 {
+		if L+shift > 4 {
+			return sign(maxJSONInt, neg), true
+		}
+		v, _ := strconv.Atoi(digits + strings.Repeat("0", shift))
+		return sign(v, neg), true
+	}
+	k := -shift
+	if k > L || strings.Trim(digits[L-k:], "0") != "" {
+		return 0, false // a fraction
+	}
+	whole2 := digits[:L-k]
+	if len(whole2) > 4 {
+		return sign(maxJSONInt, neg), true
+	}
+	v, _ := strconv.Atoi(whole2)
+	return sign(v, neg), true
+}
+
+// sign returns -1 for a negative value (any negative number is out of range
+// for the protocol), v otherwise.
+func sign(v int, neg bool) int {
+	if neg {
+		return -1
+	}
+	return v
+}
+
+// jsonString reads a JSON string (not null, not a number).
+func jsonString(raw json.RawMessage) (string, bool) {
+	if len(raw) == 0 || raw[0] != '"' {
+		return "", false
+	}
+	var s string
+	if json.Unmarshal(raw, &s) != nil {
+		return "", false
+	}
+	return s, true
+}
+
+// hasLoneSurrogate reports whether a raw JSON string has a \uXXXX escape
+// that is a surrogate not forming a high+low pair. encoding/json would turn
+// such an escape into U+FFFD silently, so the raw text is scanned. A "\\"
+// is an escaped backslash, never the start of an escape.
+func hasLoneSurrogate(raw []byte) bool {
+	unit := func(i int) (int, bool) {
+		if i+6 > len(raw) || raw[i] != '\\' || raw[i+1] != 'u' {
+			return 0, false
+		}
+		v, err := strconv.ParseUint(string(raw[i+2:i+6]), 16, 32)
+		return int(v), err == nil
+	}
+	for i := 0; i < len(raw); {
+		switch {
+		case raw[i] != '\\':
+			i++
+		case i+1 < len(raw) && raw[i+1] == 'u':
+			u, ok := unit(i)
+			if !ok {
+				return true
+			}
+			switch {
+			case u >= 0xDC00 && u <= 0xDFFF:
+				return true // a low surrogate without a high one
+			case u >= 0xD800 && u <= 0xDBFF:
+				lo, ok := unit(i + 6)
+				if !ok || lo < 0xDC00 || lo > 0xDFFF {
+					return true
+				}
+				i += 12
+			default:
+				i += 6
+			}
+		default:
+			i += 2 // \\, \", \n and the like
+		}
+	}
+	return false
+}
+
+// ParseDirMessage checks a directory message strictly (section 11.2): v is
+// the number 1, t is a known type, and each field of that type is present
+// with the right type and value. Unknown fields are ignored.
 func ParseDirMessage(text string) (DirMessage, bool) {
 	if !utf8.ValidString(text) {
 		return DirMessage{}, false
@@ -156,66 +291,53 @@ func ParseDirMessage(text string) (DirMessage, bool) {
 	if json.Unmarshal([]byte(text), &raw) != nil || raw == nil {
 		return DirMessage{}, false
 	}
-	if string(raw["v"]) != "1" {
+	if v, ok := jsonInteger(raw["v"]); !ok || v != 1 {
 		return DirMessage{}, false
 	}
-	str := func(name string) (string, bool) {
-		var s string
-		if json.Unmarshal(raw[name], &s) != nil {
-			return "", false
-		}
-		return s, true
-	}
-	integer := func(name string) (int, bool) {
-		s := string(raw[name])
-		if !uintText.MatchString(s) {
-			return 0, false
-		}
-		n, err := strconv.Atoi(s)
-		return n, err == nil
-	}
-	code := func() (string, bool) {
-		s, ok := str("code")
-		if !ok {
-			return "", false
-		}
-		if c, ok := ParseCode(s); !ok || c != s {
-			return "", false
-		}
-		return s, true
-	}
-	t, ok := str("t")
+	t, ok := jsonString(raw["t"])
 	if !ok {
 		return DirMessage{}, false
 	}
-	m := DirMessage{T: t}
+	code := func() (string, bool) {
+		s, ok := jsonString(raw["code"])
+		return s, ok && isCanonicalCode(s)
+	}
 	switch t {
 	case DirLs:
-		return m, true
+		return DirMessage{T: t}, true
 	case DirGone:
-		var ok bool
-		if m.Code, ok = code(); !ok {
+		c, ok := code()
+		if !ok {
 			return DirMessage{}, false
 		}
-		return m, true
+		return DirMessage{T: t, Code: c}, true
 	case DirRoom:
-		var ok bool
-		if m.Code, ok = code(); !ok {
+		c, ok := code()
+		if !ok {
 			return DirMessage{}, false
 		}
-		if m.Name, ok = str("name"); !ok || !validName(m.Name) {
+		name, ok := jsonString(raw["name"])
+		if !ok || !validName(name) || hasLoneSurrogate(raw["name"]) {
 			return DirMessage{}, false
 		}
-		if m.N, ok = integer("n"); !ok {
+		n, ok := jsonInteger(raw["n"])
+		if !ok {
 			return DirMessage{}, false
 		}
-		if m.Max, ok = integer("max"); !ok || m.Max < 1 || m.Max > 255 || m.N > m.Max {
+		size, ok := jsonInteger(raw["max"])
+		if !ok || size < 1 || size > 255 || n < 0 || n > size {
 			return DirMessage{}, false
 		}
-		if err := json.Unmarshal(raw["pw"], &m.PW); err != nil {
+		var pw bool
+		switch string(raw["pw"]) {
+		case "true":
+			pw = true
+		case "false":
+			pw = false
+		default:
 			return DirMessage{}, false
 		}
-		return m, true
+		return DirMessage{T: t, Code: c, Name: name, N: n, Max: size, PW: pw}, true
 	}
 	return DirMessage{}, false
 }
@@ -223,36 +345,74 @@ func ParseDirMessage(text string) (DirMessage, bool) {
 // ---- the host side (section 11.4) ----
 
 // Listing says how a host lists its room (HostOptions.Listed, SetListing).
+// Max is required; the other fields may be left out, and then take the
+// defaults of section 11.4.
 type Listing struct {
-	// Name is shown to listers: at most 32 code points, no control characters.
+	// Name is shown to listers: at most 32 code points, no control
+	// characters. Empty by default.
 	Name string
-	// Max is the room's size, 1 to 255; Players is how many are in it now.
-	Max     int
-	Players int
+	// Max is the room's size, 1 to 255. Required.
+	Max int
+	// Players is how many are in the room now, 0 to Max. Nil means 1.
+	Players *int
 	// Password says whether the room has a password (shown as pw). Nil means
 	// yes when HostOptions.Password is set.
 	Password *bool
-	// Pow is the proof of work in bits, 18 (DefaultHostPow) when zero.
-	Pow int
+	// Pow is the proof of work in bits, 1 to 40. Nil means DefaultHostPow.
+	Pow *int
 	// DirBus is the transport of the directory; the default relays when nil.
+	// Used when the room is first listed.
 	DirBus DirBusFactory
 }
 
 // ErrHostClosed is returned by SetListing after the host is closed.
 var ErrHostClosed = errors.New("atyha: the host is closed")
 
-func validateListing(l Listing) error {
+// listing is a resolved Listing.
+type listing struct {
+	name    string
+	max     int
+	players int
+	pw      bool
+	pow     int
+}
+
+// checkFields checks the fields SetListing may change (and that resolve
+// shares): name, max and players.
+func checkFields(name string, size, players int) error {
 	switch {
-	case !validName(l.Name):
-		return errors.New("atyha: a listing name is at most 32 characters with no control characters")
-	case l.Max < 1 || l.Max > 255:
-		return errors.New("atyha: a listing max is 1 to 255")
-	case l.Players < 0 || l.Players > l.Max:
+	case !validName(name):
+		return errors.New("atyha: a listing name is at most 32 characters, with no control characters")
+	case size < 1 || size > 255:
+		return errors.New("atyha: a listing max is required, 1 to 255")
+	case players < 0 || players > size:
 		return errors.New("atyha: a listing players is 0 to max")
-	case l.Pow < 1 || l.Pow > maxPow:
-		return fmt.Errorf("atyha: a listing pow is 1 to %d bits", maxPow)
 	}
 	return nil
+}
+
+// resolveListing applies the defaults of section 11.4 and checks every
+// value; nothing is clamped. pwSet is whether the host has a password.
+func resolveListing(l Listing, pwSet bool) (listing, error) {
+	players := 1
+	if l.Players != nil {
+		players = *l.Players
+	}
+	if err := checkFields(l.Name, l.Max, players); err != nil {
+		return listing{}, err
+	}
+	pow := DefaultHostPow
+	if l.Pow != nil {
+		pow = *l.Pow
+	}
+	if pow < 1 || pow > maxPow {
+		return listing{}, fmt.Errorf("atyha: a listing pow is 1 to %d bits", maxPow)
+	}
+	pw := pwSet
+	if l.Password != nil {
+		pw = *l.Password
+	}
+	return listing{name: l.Name, max: l.Max, players: players, pw: pw, pow: pow}, nil
 }
 
 // hostDirectory announces one room while it is listed and open.
@@ -269,66 +429,53 @@ type hostDirectory struct {
 	mu      sync.Mutex
 	open    bool
 	closed  bool
-	cfg     *Listing // resolved; nil when not listed
-	pow     int      // the proof of work of cfg, kept after unlisting for gone
+	cfg     *listing // nil until the room is listed
 	bus     DirBus   // nil until the room is open and listed
 	ticking bool
 	last    DirMessage // the room message last published
 	lastAt  time.Time  // when it was published
-	pending bool       // a reply to an ls is scheduled
-}
-
-// resolve applies the defaults and checks a listing.
-func (d *hostDirectory) resolve(l Listing) (*Listing, error) {
-	if l.Pow == 0 {
-		l.Pow = DefaultHostPow
-	}
-	if l.Password == nil {
-		pw := d.pwSet
-		l.Password = &pw
-	} else {
-		pw := *l.Password
-		l.Password = &pw
-	}
-	if err := validateListing(l); err != nil {
-		return nil, err
-	}
-	return &l, nil
 }
 
 func (d *hostDirectory) roomLocked() DirMessage {
-	return DirMessage{T: DirRoom, Code: d.code, Name: d.cfg.Name, N: d.cfg.Players, Max: d.cfg.Max, PW: *d.cfg.Password}
+	c := d.cfg
+	return DirMessage{T: DirRoom, Code: d.code, Name: c.name, N: c.players, Max: c.max, PW: c.pw}
 }
 
-// set applies a listing (nil unlists). Before the room is open it only
-// stores it.
-func (d *hostDirectory) set(l *Listing) error {
-	var cfg *Listing
-	if l != nil {
-		var err error
-		if cfg, err = d.resolve(*l); err != nil {
-			return err
-		}
-	}
+// apply stores a listing. Before the room is listed it gives every field;
+// after that only name, players and max change (pw and pow stay). Before
+// the room is open it only stores it; once open, a change is announced at
+// once.
+func (d *hostDirectory) apply(l Listing) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.closed {
 		return ErrHostClosed
 	}
-	d.cfg = cfg
-	if cfg != nil {
-		d.pow = cfg.Pow
+	if d.cfg == nil {
+		c, err := resolveListing(l, d.pwSet)
+		if err != nil {
+			return err
+		}
+		d.cfg = &c
+		if l.DirBus != nil {
+			d.factory = l.DirBus
+		}
+	} else {
+		players := 1
+		if l.Players != nil {
+			players = *l.Players
+		}
+		if err := checkFields(l.Name, l.Max, players); err != nil {
+			return err
+		}
+		next := *d.cfg
+		next.name, next.max, next.players = l.Name, l.Max, players
+		d.cfg = &next
 	}
 	if !d.open {
 		return nil
 	}
 	switch {
-	case cfg == nil:
-		if d.bus != nil {
-			d.bus.Publish(DirMessage{T: DirGone, Code: d.code}.Encode(), d.pow)
-			d.bus.Close()
-			d.bus = nil
-		}
 	case d.bus == nil:
 		d.startLocked()
 	case d.roomLocked() != d.last:
@@ -373,7 +520,7 @@ func (d *hostDirectory) startLocked() {
 // count it.
 func (d *hostDirectory) announceLocked() {
 	m := d.roomLocked()
-	d.bus.Publish(m.Encode(), d.pow)
+	d.bus.Publish(m.Encode(), d.cfg.pow)
 	d.last = m
 	d.lastAt = d.clock()
 }
@@ -395,7 +542,8 @@ func (d *hostDirectory) tick() {
 	}
 }
 
-// onMessage answers an ls: at most once per 10 s, after a random delay.
+// onMessage answers an ls: a room is published after a random delay, unless
+// one was published in the 10 s before (checked now and when the delay ends).
 func (d *hostDirectory) onMessage(text string, _ EventInfo) {
 	m, ok := ParseDirMessage(text)
 	if !ok || m.T != DirLs {
@@ -403,17 +551,15 @@ func (d *hostDirectory) onMessage(text string, _ EventInfo) {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.bus == nil || d.closed || d.pending || d.clock().Sub(d.lastAt) < dirReplyGap {
+	if d.bus == nil || d.closed || d.clock().Sub(d.lastAt) < dirReplyGap {
 		return
 	}
-	d.pending = true
 	time.AfterFunc(d.jitter(), d.reply)
 }
 
 func (d *hostDirectory) reply() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.pending = false
 	if d.bus == nil || d.closed || d.clock().Sub(d.lastAt) < dirReplyGap {
 		return
 	}
@@ -428,7 +574,11 @@ func (d *hostDirectory) close() {
 		return
 	}
 	d.closed = true
-	bus, pow := d.bus, d.pow
+	bus := d.bus
+	var pow int
+	if d.cfg != nil {
+		pow = d.cfg.pow
+	}
 	d.bus = nil
 	d.mu.Unlock()
 	if bus != nil {
@@ -463,7 +613,8 @@ type RoomEntry struct {
 type ListOptions struct {
 	// App is the application id; the directory is per application.
 	App string
-	// MinPow is the least proof of work accepted, 16 (DefaultMinPow) when zero.
+	// MinPow is the least proof of work accepted, 1 to 40 bits; 16
+	// (DefaultMinPow) when zero.
 	MinPow int
 	// Bus is the directory transport; the default relays when nil.
 	Bus DirBusFactory
@@ -652,7 +803,7 @@ func (l *Lister) roomLocked(m DirMessage, ev EventInfo, now time.Time) bool {
 }
 
 // weakestLocked is the entry with the fewest proof-of-work bits (then the
-// oldest, then the lowest code).
+// oldest, then the lowest code: the code breaks a tie in the time).
 func (l *Lister) weakestLocked() RoomEntry {
 	var w *dirEntry
 	for _, e := range l.entries {
@@ -676,17 +827,18 @@ func (l *Lister) pruneLocked(now time.Time) bool {
 	return changed
 }
 
-// Rooms is the list now, sorted by code. A listing is a hint: the room may
-// be gone or full, and joining (Join) tells.
+// Rooms is the list now, sorted by code (byte order). A listing is a hint:
+// the room may be gone or full, and joining (Join) tells.
 func (l *Lister) Rooms() []RoomEntry {
-	now := l.now()
 	l.mu.Lock()
-	defer l.mu.Unlock()
+	changed := l.pruneLocked(l.now())
 	out := make([]RoomEntry, 0, len(l.entries))
 	for _, e := range l.entries {
-		if now.Sub(e.Seen) < dirLifetime {
-			out = append(out, e.RoomEntry)
-		}
+		out = append(out, e.RoomEntry)
+	}
+	l.mu.Unlock()
+	if changed {
+		l.notify()
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Code < out[j].Code })
 	return out
@@ -707,10 +859,6 @@ func (l *Lister) Close() {
 }
 
 func newHostDirectory(h *Host, opts HostOptions) *hostDirectory {
-	factory := NostrDirBus(NostrOptions{})
-	if opts.Listed != nil && opts.Listed.DirBus != nil {
-		factory = opts.Listed.DirBus
-	}
 	clock := opts.dirClock
 	if clock == nil {
 		clock = time.Now
@@ -724,7 +872,7 @@ func newHostDirectory(h *Host, opts HostOptions) *hostDirectory {
 		app:     opts.App,
 		pwSet:   opts.Password != "",
 		ctx:     h.ctx,
-		factory: factory,
+		factory: NostrDirBus(NostrOptions{}),
 		clock:   clock,
 		jitter:  jitter,
 		logf:    h.log,

@@ -3,6 +3,7 @@
 #include "atyha_godot.h"
 
 #include <godot_cpp/classes/json.hpp>
+#include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 
@@ -213,7 +214,7 @@ void AtyhaHost::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("answer", "attempt", "sdp"), &AtyhaHost::answer);
 	ClassDB::bind_method(D_METHOD("reject", "attempt", "reason"), &AtyhaHost::reject);
 	ClassDB::bind_method(D_METHOD("set_listing", "name", "players", "max", "password", "pow"), &AtyhaHost::set_listing,
-			DEFVAL(0));
+			DEFVAL(18));
 	ClassDB::bind_method(D_METHOD("close"), &AtyhaHost::close);
 	ClassDB::bind_method(D_METHOD("is_open"), &AtyhaHost::is_open);
 	ClassDB::bind_method(D_METHOD("get_code"), &AtyhaHost::get_code);
@@ -301,10 +302,13 @@ bool AtyhaHost::reject(const String &p_attempt, const String &p_reason) {
 	return atyha_host_reject(host, a.get_data(), r.get_data()) == 0;
 }
 
-void AtyhaHost::set_listing(const String &p_name, int p_players, int p_max, bool p_password, int p_pow) {
-	ERR_FAIL_NULL_MSG(host, "atyha: set_listing needs an open host (call open() first)");
+Error AtyhaHost::set_listing(const String &p_name, int p_players, int p_max, bool p_password, int p_pow) {
+	ERR_FAIL_NULL_V_MSG(host, ERR_UNCONFIGURED, "atyha: set_listing needs an open host (call open() first)");
 	CharString name = p_name.utf8();
-	atyha_host_set_listing(host, name.get_data(), p_players, p_max, p_password ? 1 : 0, p_pow);
+	int rc = atyha_host_set_listing(host, name.get_data(), p_players, p_max, p_password ? 1 : 0, p_pow);
+	ERR_FAIL_COND_V_MSG(rc != 0, ERR_INVALID_PARAMETER,
+			"atyha: bad listing (name at most 32 code points without control characters, max 1..255, players 0..max, pow 1..40)");
+	return OK;
 }
 
 void AtyhaHost::close() {
@@ -454,7 +458,7 @@ void AtyhaLister::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_relays", "relays"), &AtyhaLister::set_relays);
 	ClassDB::bind_method(D_METHOD("get_relays"), &AtyhaLister::get_relays);
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "relays"), "set_relays", "get_relays");
-	ClassDB::bind_method(D_METHOD("open", "app", "min_pow"), &AtyhaLister::open, DEFVAL(0));
+	ClassDB::bind_method(D_METHOD("open", "app", "min_pow"), &AtyhaLister::open, DEFVAL(16));
 	ClassDB::bind_method(D_METHOD("poll"), &AtyhaLister::poll);
 	ClassDB::bind_method(D_METHOD("rooms"), &AtyhaLister::rooms);
 	ClassDB::bind_method(D_METHOD("close"), &AtyhaLister::close);
@@ -485,6 +489,7 @@ atyha_bus *AtyhaLister::bus_open(void *p_user, const char *p_topic) {
 }
 
 Error AtyhaLister::open(const String &p_app, int p_min_pow) {
+	ERR_FAIL_COND_V_MSG(p_min_pow < 1 || p_min_pow > 40, ERR_INVALID_PARAMETER, "atyha: min_pow must be 1..40");
 	close();
 	ws = ws_acquire();
 	ERR_FAIL_NULL_V_MSG(ws, ERR_CANT_CREATE, "atyha: the libcurl WebSocket backend could not start (libcurl without wss?)");
@@ -501,14 +506,23 @@ Error AtyhaLister::open(const String &p_app, int p_min_pow) {
 	if (!lister) {
 		ws_release(ws);
 		ws = nullptr;
-		ERR_FAIL_V_MSG(ERR_INVALID_PARAMETER, "atyha: bad lister config (app 1..64 bytes)");
+		// the C side returns NULL for a min_pow above 40, and for a bad app or a failed open
+		if (p_min_pow > 40) {
+			ERR_FAIL_V_MSG(ERR_INVALID_PARAMETER, "atyha: min_pow must be 0 (16 bits) or 1..40");
+		}
+		ERR_FAIL_V_MSG(ERR_CANT_CREATE, "atyha: the lister could not open (app 1..64 bytes)");
 	}
 	return OK;
 }
 
+// The lister compares created_at with its clock (spec 11.5): Unix time in ms, not the monotonic atyha_now_ms().
+static int64_t wall_ms() {
+	return (int64_t)(Time::get_singleton()->get_unix_time_from_system() * 1000.0);
+}
+
 void AtyhaLister::poll() {
 	if (lister) {
-		atyha_lister_poll(lister, atyha_now_ms());
+		atyha_lister_poll(lister, wall_ms());
 	}
 }
 
@@ -517,10 +531,11 @@ Array AtyhaLister::rooms() const {
 	if (!lister) {
 		return out;
 	}
-	const size_t n = atyha_lister_count(lister);
+	const int64_t now = wall_ms();
+	const size_t n = atyha_lister_count(lister, now);
 	for (size_t i = 0; i < n; i++) {
 		atyha_room_entry e;
-		if (!atyha_lister_get(lister, i, &e)) {
+		if (!atyha_lister_get(lister, now, i, &e)) {
 			continue;
 		}
 		Dictionary d;

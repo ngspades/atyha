@@ -144,10 +144,10 @@ namespace Atyha
     {
         /// <summary>at most 32 code points, no control characters; "" when empty</summary>
         public string Name = "";
-        /// <summary>1 to 255 (required)</summary>
+        /// <summary>1 to 255 (required: the default 0 is refused by CheckListing)</summary>
         public int Max;
-        /// <summary>players now, 0 to Max</summary>
-        public int Players;
+        /// <summary>players now, 0 to Max (default 1)</summary>
+        public int Players = 1;
         /// <summary>the room's pw flag; null: true when HostOptions.Password is not empty</summary>
         public bool? Password;
         /// <summary>proof of work in bits for room events, 18 by default (1 to 40)</summary>
@@ -161,7 +161,7 @@ namespace Atyha
     {
         /// <summary>the application id (required)</summary>
         public string App;
-        /// <summary>the least proof of work accepted, 16 by default</summary>
+        /// <summary>the least proof of work accepted, 1 to 40 bits, 16 by default</summary>
         public int MinPow = 16;
         /// <summary>Nostr.DirBus(new NostrOptions { Relays = Relays }) when null</summary>
         public DirBusFactory Bus;
@@ -302,7 +302,7 @@ namespace Atyha
         {
             if (options == null) throw new ArgumentNullException(nameof(options));
             Protocol.CheckApp(options.App);
-            if (options.MinPow < 0 || options.MinPow > Pow.MaxBits) throw new ArgumentException("atyha: MinPow is 0 to " + Pow.MaxBits + " bits");
+            if (options.MinPow < 1 || options.MinPow > Pow.MaxBits) throw new ArgumentException("atyha: MinPow is 1 to " + Pow.MaxBits + " bits");
             return new Lister(options);
         }
 
@@ -369,6 +369,7 @@ namespace Atyha
                         var e = entries[i];
                         list[i] = new RoomEntry { Code = e.Code, Name = e.Name, Players = e.Players, Max = e.Max, Password = e.Password, Pow = e.Pow, Seen = e.Seen, Pubkey = e.Pubkey };
                     }
+                    Array.Sort(list, (a, b) => string.CompareOrdinal(a.Code, b.Code)); // byte order of the ASCII codes (11.5.5)
                     return list;
                 }
             }
@@ -455,9 +456,9 @@ namespace Atyha
             if (mine >= Directory.MaxPerPubkey) return changed;
             if (entries.Count >= Directory.MaxEntries)
             {
-                // evict the lowest pow, the earliest of those, and only for a higher pow
+                // evict the lowest pow (among equals, the smallest seen: the oldest), and only for a higher pow
                 RoomEntry low = entries[0];
-                foreach (var x in entries) if (x.Pow < low.Pow) low = x;
+                foreach (var x in entries) if (x.Pow < low.Pow || (x.Pow == low.Pow && (x.Seen < low.Seen || (x.Seen == low.Seen && string.CompareOrdinal(x.Code, low.Code) < 0)))) low = x;
                 if (info.Pow <= low.Pow) return changed;
                 entries.Remove(low);
             }

@@ -125,6 +125,10 @@ for (const password of ['', '123', 'senha com acentuação ✓']) {
     ['{"v":1,"t":"room","code":"HK4M7TRW","name":"x","n":1,"max":2}', false, 'missing pw'],
     ['{"v":1,"t":"room","code":"HK4M7TRW","n":1,"max":2,"pw":false}', false, 'missing name'],
     ['{"v":1,"t":"room","name":"x","n":1,"max":2,"pw":false}', false, 'missing code'],
+    ['{"v":1.0,"t":"ls"}', true, 'version spelled 1.0'],
+    ['{"v":1,"t":"room","code":"HK4M7TRW","name":"\\ud800","n":1,"max":2,"pw":false}', false, 'lone high surrogate in the name'],
+    ['{"v":1,"t":"room","code":"HK4M7TRW","name":"\\udc00x","n":1,"max":2,"pw":false}', false, 'lone low surrogate in the name'],
+    ['{"v":1,"t":"room","code":"HK4M7TRW","name":"\\ud83d\\ude00","n":1,"max":2,"pw":false}', true, 'a surrogate pair is one code point'],
     ['{"v":1,"t":"gone","code":"HK4M7TRW"}', true, 'gone'],
     ['{"v":1,"t":"gone","code":"HK4M7TRW","extra":true}', true, 'gone with an unknown field'],
     ['{"v":1,"t":"gone"}', false, 'gone without code'],
@@ -251,6 +255,35 @@ for (const password of ['', '123', 'senha com acentuação ✓']) {
         { at: 302, count: 256, has: [code(257), code(258)], missing: [code(0), code(1)] },
       ],
     },
+    {
+      name: 'gone and ls are ignored outside the 60 s window too; gone with its proof inside it removes the entry',
+      min_pow: 16,
+      events: [
+        ev(0, 1, 16, msg('room', 'AAAAAAAA')),
+        ev(100, 1, 16, msg('gone', 'AAAAAAAA'), 61),
+        ev(200, 1, 16, msg('gone', 'AAAAAAAA'), -61),
+        ev(300, 1, 16, msg('gone', 'AAAAAAAA'), 60),
+      ],
+      checks: [{ at: 250, rooms: [row('AAAAAAAA', 'n', 1, 2, false, 16)] }, { at: 300, rooms: [] }],
+    },
+    (() => {
+      // byte order puts digits before letters ('AAAAAAA3' < 'AAAAAAAA'): the tie goes to the first of this list
+      const all = Array.from({ length: 256 }, (_, i) => code(i));
+      const byBytes = [...all].sort();
+      return {
+        name: 'a tie on proof and on time is broken by the smallest code (byte order)',
+        min_pow: 16,
+        events: [
+          ...all.map((c, i) => ev(0, 1 + Math.floor(i / 4), 16, msg('room', c))),
+          ev(10, 100, 17, msg('room', code(300))),
+          ev(11, 101, 17, msg('room', code(301))),
+        ],
+        checks: [
+          { at: 10, count: 256, has: [byBytes[1], byBytes[255], code(300)], missing: [byBytes[0]] },
+          { at: 11, count: 256, has: [byBytes[2], code(300), code(301)], missing: [byBytes[0], byBytes[1]] },
+        ],
+      };
+    })(),
     {
       name: 'the list is sorted by code',
       min_pow: 16,

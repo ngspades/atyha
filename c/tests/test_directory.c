@@ -1,10 +1,12 @@
 /* SPDX-License-Identifier: MIT
    Copyright (c) 2026 ngspades contributors
 
-   The directory (spec section 11): the vectors (topic, proof of work), the
+   The directory (spec section 11): the test vectors (directory.parse,
+   listing_valid, listing_invalid, scenarios, and the proof of work), the
    message rules, the lister's entry rules (on a scripted bus, with injected
-   clocks), and the host's listing end to end on the in-memory hub. Uses
-   8 bits of proof of work so that it runs in a moment. */
+   clocks), the host's listing end to end on the in-memory hub, and the relay
+   rules (id and signature) on a fake relay. Uses 8 bits of proof of work
+   where mined, so that it runs in a moment. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -60,6 +62,21 @@ static const char* sval(const nj_value* o, const char* k)
     return v && v->type == NJ_STRING ? v->str : "";
 }
 
+static int num_of(const nj_value* o, const char* k)
+{
+    const nj_value* v = nj_get(o, k);
+    return v && v->type == NJ_NUMBER ? (int)v->num : -1000000;
+}
+
+static size_t arr_len(const nj_value* a)
+{
+    size_t n = 0;
+    const nj_value* c;
+    if (!a || a->type != NJ_ARRAY) return 0;
+    for (c = a->child; c; c = c->next) n++;
+    return n;
+}
+
 /* ------------------------------------------------------ scripted bus */
 
 typedef struct script_ev {
@@ -75,6 +92,7 @@ typedef struct script_bus {
     atyha_bus base;
     int ready;
     int destroyed;
+    int64_t clock; /* the clock of the test, ms: feed() makes created_at from it */
     script_ev *head, *tail, *current;
     int ls_count;
     char topic[65];
@@ -145,6 +163,13 @@ static atyha_bus* script_open(void* user, const char* topic)
     return &s->base;
 }
 
+static void script_append(script_bus* s, script_ev* e)
+{
+    if (s->tail) s->tail->next = e;
+    else s->head = e;
+    s->tail = e;
+}
+
 static void make_pubkey(int seed, char out[65])
 {
     uint8_t k[32];
@@ -155,7 +180,7 @@ static void make_pubkey(int seed, char out[65])
 }
 
 /* a directory event as a bus would deliver it: mined to bits (exactly when
-   exact), with the author pubkey and created_at */
+   exact), with the author pubkey and created_at (seconds, from the clock) */
 static void feed_ex(script_bus* s, const char* json, int seed, int bits, int exact, int64_t created)
 {
     char pk[65];
@@ -175,13 +200,36 @@ static void feed_ex(script_bus* s, const char* json, int seed, int bits, int exa
     nj_hex(nj_miner_id(m), 32, e->id);
     memcpy(e->pubkey, pk, 65);
     e->created = created;
-    if (s->tail) s->tail->next = e;
-    else s->head = e;
-    s->tail = e;
+    script_append(s, e);
     nj_miner_free(m);
 }
 
-static void feed(script_bus* s, const char* json, int seed) { feed_ex(s, json, seed, 8, 0, (int64_t)time(NULL)); }
+/* a mined event now (created_at = the clock of the test) */
+static void feed(script_bus* s, const char* json, int seed) { feed_ex(s, json, seed, 8, 0, s->clock / 1000); }
+
+/* an event with the given id (64 hex), pubkey and created_at, as delivered */
+static void queue_raw(script_bus* s, const char* text, const char* pubkey, const char id[65], int64_t created)
+{
+    script_ev* e = (script_ev*)calloc(1, sizeof *e);
+    e->text = nj_strdup(text);
+    e->has_id = 1;
+    memcpy(e->id, id, 65);
+    memcpy(e->pubkey, pubkey, 65);
+    e->created = created;
+    script_append(s, e);
+}
+
+/* a 64-hex id with exactly bits leading zero bits (the scripted bus does not
+   check ids: the lister counts the bits of the id it is given) */
+static void id_with_bits(int bits, char out[65])
+{
+    uint8_t id[32];
+    int i;
+    for (i = 0; i < 32; i++) id[i] = 0x5a;
+    for (i = 0; i < bits / 8; i++) id[i] = 0;
+    id[bits / 8] = (uint8_t)(0x80 >> (bits % 8));
+    nj_hex(id, 32, out);
+}
 
 static void script_clear(script_bus* s)
 {
@@ -193,13 +241,13 @@ static void script_clear(script_bus* s)
     s->tail = NULL;
 }
 
-/* the entry of the lister with this code, or -1 */
-static int find_entry(const atyha_lister* l, const char* code)
+/* the entry of the lister with this code at now, or -1 */
+static int find_entry(atyha_lister* l, int64_t now, const char* code)
 {
-    size_t i;
+    size_t i, n = atyha_lister_count(l, now);
     atyha_room_entry e;
-    for (i = 0; i < atyha_lister_count(l); i++) {
-        if (atyha_lister_get(l, i, &e) && !strcmp(e.code, code)) return (int)i;
+    for (i = 0; i < n; i++) {
+        if (atyha_lister_get(l, now, i, &e) && !strcmp(e.code, code)) return (int)i;
     }
     return -1;
 }
@@ -229,11 +277,9 @@ static void code_of(int i, char out[9])
 
 /* ------------------------------------------------------------ vectors */
 
-static void test_vectors(const char* path)
+static void test_pow_vectors(const nj_value* root)
 {
-    size_t len;
-    char* text = read_file(path, &len);
-    nj_value *root, *d, *pow, *below, *msgs;
+    nj_value *d, *pow, *below, *msgs;
     char topic[65], ser_tags[256], pk[65], id_hex[65];
     const char* app;
     int64_t created;
@@ -241,19 +287,9 @@ static void test_vectors(const char* path)
     nj_miner* m;
     uint64_t want_nonce;
 
-    if (!text) {
-        printf("cannot read %s\n", path);
-        failures++;
-        return;
-    }
-    root = nj_parse(text, len);
-    d = root ? nj_get(root, "directory") : NULL;
+    d = root ? nj_get((nj_value*)root, "directory") : NULL;
     CHECK(d != NULL, "directory section");
-    if (!d) {
-        free(text);
-        nj_free(root);
-        return;
-    }
+    if (!d) return;
     app = sval(d, "app");
     atyha_dir_topic(app, topic);
     CHECK(!strcmp(topic, sval(d, "dirtopic")), "dir topic %s, want %s", topic, sval(d, "dirtopic"));
@@ -314,7 +350,7 @@ static void test_vectors(const char* path)
         nj_hex(h, 32, hex);
         CHECK(!strcmp(hex, sval(below, "id")), "pow_below id %s, want %s", hex, sval(below, "id"));
         bits = atyha_pow_bits(sval(below, "id"));
-        CHECK(bits == (int)nj_get(below, "bits")->num && bits == 1, "pow_below bits %d", bits);
+        CHECK(bits == num_of(below, "bits") && bits == 1, "pow_below bits %d", bits);
         CHECK(bits < 16, "pow_below is below the lister minimum");
     }
     CHECK(atyha_pow_bits("zz") == -1, "pow_bits of a bad id");
@@ -322,8 +358,154 @@ static void test_vectors(const char* path)
           "pow_bits of zeros");
     CHECK(atyha_pow_bits("0000000000000000000000000000000000000000000000000000000000000001") == 255,
           "pow_bits of a one");
-    nj_free(root);
-    free(text);
+}
+
+/* directory.parse: every message is valid or invalid as the vector says */
+static void test_parse_vectors(const nj_value* root)
+{
+    const nj_value* d = nj_get((nj_value*)root, "directory");
+    const nj_value* list = nj_get(d, "parse");
+    const nj_value* it;
+    size_t i = 0;
+    CHECK(list && list->type == NJ_ARRAY, "directory.parse");
+    for (it = list ? list->child : NULL; it; it = it->next, i++) {
+        nj_dmsg m;
+        const char* text = sval(it, "text");
+        const nj_value* valid = nj_get(it, "valid");
+        int got = nj_dir_parse(text, &m) == 0;
+        CHECK(valid && valid->type == (got ? NJ_TRUE : NJ_FALSE), "parse[%zu] (%s): valid is %s", i,
+              sval(it, "note"), got ? "accepted" : "rejected");
+    }
+    CHECK(i == 52, "52 parse cases (%zu)", i);
+}
+
+/* directory.listing_valid and listing_invalid through atyha_host_set_listing */
+static atyha_host* make_listed_host(atyha_memory_hub* hub, int listed);
+
+static void test_listing_vectors(const nj_value* root, atyha_memory_hub* hub)
+{
+    const nj_value* d = nj_get((nj_value*)root, "directory");
+    static const char* sets[] = {"listing_valid", "listing_invalid"};
+    int set;
+    for (set = 0; set < 2; set++) {
+        const nj_value* list = nj_get(d, sets[set]);
+        const nj_value* it;
+        size_t i = 0;
+        CHECK(list && list->type == NJ_ARRAY, "directory.%s", sets[set]);
+        for (it = list ? list->child : NULL; it; it = it->next, i++) {
+            atyha_host* h = make_listed_host(hub, 0);
+            int want_ok = set == 0;
+            int r;
+            CHECK(h != NULL, "host for %s[%zu]", sets[set], i);
+            if (!h) continue;
+            r = atyha_host_set_listing(h, sval(it, "name"), num_of(it, "players"), num_of(it, "max"), 0,
+                                       num_of(it, "pow"));
+            CHECK((r == 0) == want_ok, "%s[%zu] (%s): returned %d, want %s", sets[set], i, sval(it, "note"), r,
+                  want_ok ? "0" : "-1");
+            atyha_host_destroy(h);
+        }
+    }
+}
+
+/* directory.scenarios: the lister with a scripted bus and injected clocks */
+
+/* the events of a scenario are delivered at their at, with created_at =
+   floor(at / 1000) + offset, and the proof of work they carry */
+static void queue_event(script_bus* s, const nj_value* ev, int64_t at)
+{
+    char id[65];
+    id_with_bits(num_of(ev, "pow"), id);
+    queue_raw(s, sval(ev, "text"), sval(ev, "pubkey"), id, at / 1000 + num_of(ev, "offset"));
+}
+
+static void check_rooms(atyha_lister* l, int64_t at, const nj_value* rooms, const char* sname, size_t ci)
+{
+    size_t count = atyha_lister_count(l, at), want = arr_len(rooms), i;
+    atyha_room_entry e;
+    CHECK(count == want, "%s, check %zu at %lld: %zu rooms, want %zu", sname, ci, (long long)at, count, want);
+    for (i = 0; i < want && i < count; i++) {
+        const nj_value* w = nj_at(rooms, i);
+        int ok;
+        if (!atyha_lister_get(l, at, i, &e)) {
+            CHECK(0, "%s, check %zu: no entry %zu", sname, ci, i);
+            break;
+        }
+        ok = !strcmp(e.code, sval(w, "code")) && (!nj_get(w, "name") || !strcmp(e.name, sval(w, "name"))) &&
+             e.n == num_of(w, "players") && e.max == num_of(w, "max") &&
+             e.pw == (nj_get(w, "password") && nj_get(w, "password")->type == NJ_TRUE) &&
+             e.pow == num_of(w, "pow");
+        CHECK(ok, "%s, check %zu at %lld: room %zu is %s n %d max %d pw %d pow %d; want %s players %d max %d "
+                  "password %d pow %d",
+              sname, ci, (long long)at, i, e.code, e.n, e.max, e.pw, e.pow, sval(w, "code"), num_of(w, "players"),
+              num_of(w, "max"), nj_get(w, "password") && nj_get(w, "password")->type == NJ_TRUE, num_of(w, "pow"));
+    }
+}
+
+static void run_scenario(const nj_value* sc)
+{
+    const char* sname = sval(sc, "name");
+    const nj_value* events = nj_get(sc, "events");
+    const nj_value* check_list = nj_get(sc, "checks");
+    size_t nev = arr_len(events), ci = 0, ei = 0;
+    const nj_value* c;
+    script_bus s;
+    atyha_lister* l;
+    script_init(&s, "ngspades");
+    l = atyha_lister_open("ngspades", script_open, &s, num_of(sc, "min_pow"));
+    CHECK(l != NULL, "%s: lister open", sname);
+    if (!l) return;
+    CHECK(arr_len(check_list) > 0, "%s: has checks", sname);
+    for (c = check_list ? check_list->child : NULL; c; c = c->next, ci++) {
+        int64_t at = num_of(c, "at");
+        const nj_value* ev;
+        size_t count;
+        /* deliver the events up to the check, each batch with its own time */
+        while (ei < nev && (ev = nj_at(events, ei)) && num_of(ev, "at") <= at) {
+            int64_t t = num_of(ev, "at");
+            while (ei < nev && (ev = nj_at(events, ei)) && num_of(ev, "at") == t) {
+                queue_event(&s, ev, t);
+                ei++;
+            }
+            s.clock = t;
+            atyha_lister_poll(l, t);
+        }
+        s.clock = at;
+        atyha_lister_poll(l, at);
+        if (nj_get(c, "count")) {
+            count = atyha_lister_count(l, at);
+            CHECK(count == (size_t)num_of(c, "count"), "%s, check %zu at %lld: count %zu, want %d", sname, ci,
+                  (long long)at, count, num_of(c, "count"));
+        }
+        if (nj_get(c, "rooms")) check_rooms(l, at, nj_get(c, "rooms"), sname, ci);
+        if (nj_get(c, "has") || nj_get(c, "missing")) {
+            const nj_value* a;
+            for (a = nj_get(c, "has") ? nj_get(c, "has")->child : NULL; a; a = a->next) {
+                CHECK(find_entry(l, at, a->str) >= 0, "%s, check %zu: %s should be listed", sname, ci, a->str);
+            }
+            for (a = nj_get(c, "missing") ? nj_get(c, "missing")->child : NULL; a; a = a->next) {
+                CHECK(find_entry(l, at, a->str) < 0, "%s, check %zu: %s should not be listed", sname, ci, a->str);
+            }
+        }
+    }
+    atyha_lister_close(l);
+    CHECK(s.destroyed, "%s: the lister closes its bus", sname);
+    script_clear(&s);
+    if (s.current) script_free_ev(s.current);
+    s.current = NULL;
+}
+
+static void test_scenarios(const nj_value* root)
+{
+    const nj_value* d = nj_get((nj_value*)root, "directory");
+    const nj_value* list = nj_get(d, "scenarios");
+    const nj_value* sc;
+    int n = 0;
+    CHECK(list && list->type == NJ_ARRAY, "directory.scenarios");
+    for (sc = list ? list->child : NULL; sc; sc = sc->next) {
+        run_scenario(sc);
+        n++;
+    }
+    CHECK(n == 10, "10 scenarios (%d)", n);
 }
 
 /* ---------------------------------------------------------- messages */
@@ -389,7 +571,14 @@ static void test_messages(void)
 
 /* ------------------------------------------------------ lister rules */
 
-#define T0 1000000 /* the lister's clock, ms */
+#define T0 1000000 /* the lister's clock, ms (a whole second) */
+
+/* delivers what is queued at t (the clock of the test is t) */
+static void tick(script_bus* s, atyha_lister* l, int64_t t)
+{
+    s->clock = t;
+    atyha_lister_poll(l, t);
+}
 
 static void test_lister(void)
 {
@@ -398,127 +587,166 @@ static void test_lister(void)
     char code[9], json[512], code2[9];
     int i, k;
     atyha_room_entry e;
+    int64_t t;
     script_init(&s, "ngspades");
     l = atyha_lister_open("ngspades", script_open, &s, 8);
     CHECK(l != NULL, "lister open");
     if (!l) return;
+    CHECK(atyha_lister_open("ngspades", script_open, &s, 41) == NULL, "min_pow 41 is refused");
 
     /* ls once subscribed, then every 20 s */
-    atyha_lister_poll(l, T0);
+    tick(&s, l, T0);
     CHECK(s.ready && s.ls_count == 1, "ls sent on ready (%d)", s.ls_count);
-    atyha_lister_poll(l, T0 + 19999);
+    tick(&s, l, T0 + 19999);
     CHECK(s.ls_count == 1, "no second ls before 20 s");
-    atyha_lister_poll(l, T0 + 20000);
+    tick(&s, l, T0 + 20000);
     CHECK(s.ls_count == 2, "ls again at 20 s (%d)", s.ls_count);
 
     /* first seen wins; gone only from the same pubkey */
+    t = T0 + 20100;
+    s.clock = t;
     room_json(json, sizeof json, "HK4M7TRW", "a", 1, 2, 0);
     feed(&s, json, 1);
     room_json(json, sizeof json, "HK4M7TRW", "b", 2, 2, 1);
     feed(&s, json, 2);
     gone_json(json, sizeof json, "HK4M7TRW");
     feed(&s, json, 2);
-    atyha_lister_poll(l, T0 + 20100);
-    CHECK(atyha_lister_count(l) == 1, "one entry for the code (%zu)", atyha_lister_count(l));
-    CHECK(atyha_lister_get(l, 0, &e) && !strcmp(e.name, "a") && e.n == 1 && e.pw == 0,
+    tick(&s, l, t);
+    CHECK(atyha_lister_count(l, t) == 1, "one entry for the code (%zu)", atyha_lister_count(l, t));
+    CHECK(atyha_lister_get(l, t, 0, &e) && !strcmp(e.name, "a") && e.n == 1 && e.pw == 0,
           "first seen wins (name %s)", e.name);
-    CHECK(e.pow >= 8 && e.seen_ms == T0 + 20100, "pow %d, seen %lld", e.pow, (long long)e.seen_ms);
+    CHECK(e.pow >= 8 && e.seen_ms == t, "pow %d, seen %lld", e.pow, (long long)e.seen_ms);
+    t = T0 + 20200;
+    s.clock = t;
     gone_json(json, sizeof json, "HK4M7TRW");
     feed(&s, json, 1);
-    atyha_lister_poll(l, T0 + 20200);
-    CHECK(atyha_lister_count(l) == 0, "gone from the same pubkey removes it");
+    tick(&s, l, t);
+    CHECK(atyha_lister_count(l, t) == 0, "gone from the same pubkey removes it");
 
     /* the same pubkey replaces its entry */
+    t = T0 + 21000;
+    s.clock = t;
     room_json(json, sizeof json, "HK4M7TRW", "a", 1, 2, 0);
     feed(&s, json, 1);
-    atyha_lister_poll(l, T0 + 21000);
+    tick(&s, l, t);
+    t = T0 + 21100;
+    s.clock = t;
     room_json(json, sizeof json, "HK4M7TRW", "a2", 2, 2, 1);
     feed(&s, json, 1);
-    atyha_lister_poll(l, T0 + 21100);
-    CHECK(atyha_lister_count(l) == 1 && atyha_lister_get(l, 0, &e) && !strcmp(e.name, "a2") && e.n == 2 && e.pw == 1,
+    tick(&s, l, t);
+    CHECK(atyha_lister_count(l, t) == 1 && atyha_lister_get(l, t, 0, &e) && !strcmp(e.name, "a2") && e.n == 2 &&
+              e.pw == 1,
           "same pubkey replaces its entry");
 
     /* expiry: 75 s after its last room */
-    atyha_lister_poll(l, T0 + 21100 + 74999);
-    CHECK(atyha_lister_count(l) == 1, "still listed at 74.9 s");
-    atyha_lister_poll(l, T0 + 21100 + 75000);
-    CHECK(atyha_lister_count(l) == 0, "expired at 75 s");
+    CHECK(atyha_lister_count(l, T0 + 21100 + 74999) == 1, "still listed at 74.9 s");
+    CHECK(atyha_lister_count(l, T0 + 21100 + 75000) == 0, "expired at 75 s");
 
-    /* a room refreshed keeps its entry */
+    /* a room refreshed keeps its entry (the clock only moves forward: later times from here) */
+    t = T0 + 100000;
+    s.clock = t;
     room_json(json, sizeof json, "HK4M7TRW", "a", 1, 2, 0);
     feed(&s, json, 1);
-    atyha_lister_poll(l, T0 + 30000);
-    atyha_lister_poll(l, T0 + 60000);
-    room_json(json, sizeof json, "HK4M7TRW", "a", 1, 2, 0);
+    tick(&s, l, t);
+    t = T0 + 100100;
+    s.clock = t;
     feed(&s, json, 1);
-    atyha_lister_poll(l, T0 + 60100);
-    atyha_lister_poll(l, T0 + 60100 + 74999);
-    CHECK(atyha_lister_count(l) == 1, "refreshed entry lives 75 s from the refresh");
-    atyha_lister_poll(l, T0 + 60100 + 75000);
-    CHECK(atyha_lister_count(l) == 0, "and then expires");
+    tick(&s, l, t);
+    CHECK(atyha_lister_count(l, t + 74999) == 1, "refreshed entry lives 75 s from the refresh");
+    CHECK(atyha_lister_count(l, t + 75000) == 0, "and then expires");
 
     /* minimum pow: 7 bits is below 8 */
-    script_clear(&s);
+    t = T0 + 200000;
+    s.clock = t;
     room_json(json, sizeof json, "HK4M7TRW", "low", 1, 2, 0);
-    feed_ex(&s, json, 3, 7, 1, (int64_t)time(NULL));
-    atyha_lister_poll(l, T0 + 90000);
-    CHECK(atyha_lister_count(l) == 0, "below the minimum pow is ignored");
+    feed_ex(&s, json, 3, 7, 1, t / 1000);
+    tick(&s, l, t);
+    CHECK(atyha_lister_count(l, t) == 0, "below the minimum pow is ignored");
 
-    /* clock skew: 60 s is the limit */
+    /* clock skew: 60 s is the limit, both ways (created_at in whole seconds) */
+    t = T0 + 210000;
+    s.clock = t;
     room_json(json, sizeof json, "HK4M7TRW", "old", 1, 2, 0);
-    feed_ex(&s, json, 3, 8, 0, (int64_t)time(NULL) - 61);
-    atyha_lister_poll(l, T0 + 90100);
-    CHECK(atyha_lister_count(l) == 0, "created 61 s ago is ignored");
-    feed_ex(&s, json, 3, 8, 0, (int64_t)time(NULL) + 61);
-    atyha_lister_poll(l, T0 + 90150);
-    CHECK(atyha_lister_count(l) == 0, "created 61 s ahead is ignored");
+    feed_ex(&s, json, 3, 8, 0, t / 1000 - 61);
+    tick(&s, l, t);
+    CHECK(atyha_lister_count(l, t) == 0, "created 61 s ago is ignored");
+    feed_ex(&s, json, 3, 8, 0, t / 1000 + 61);
+    tick(&s, l, t);
+    CHECK(atyha_lister_count(l, t) == 0, "created 61 s ahead is ignored");
+    room_json(json, sizeof json, "EEEEAAAA", "edge", 1, 2, 0);
+    feed_ex(&s, json, 5, 8, 0, t / 1000 - 60);
+    room_json(json, sizeof json, "EEEEAAAB", "edge", 1, 2, 0);
+    feed_ex(&s, json, 6, 8, 0, t / 1000 + 60);
+    tick(&s, l, t);
+    CHECK(find_entry(l, t, "EEEEAAAA") >= 0, "created exactly 60 s ago is accepted");
+    CHECK(find_entry(l, t, "EEEEAAAB") >= 0, "created exactly 60 s ahead is accepted");
+    CHECK(atyha_lister_count(l, t) == 2, "only the two edge rooms (%zu)", atyha_lister_count(l, t));
+    CHECK(atyha_lister_count(l, t + 75000) == 0, "the edge rooms expire too");
 
     /* 4 entries per pubkey */
+    t = T0 + 300000;
+    s.clock = t;
     for (i = 0; i < 5; i++) {
         code_of(100 + i, code);
         room_json(json, sizeof json, code, "many", 1, 2, 0);
         feed(&s, json, 4);
     }
-    atyha_lister_poll(l, T0 + 91000);
-    CHECK(atyha_lister_count(l) == 4, "at most 4 per pubkey (%zu)", atyha_lister_count(l));
-    atyha_lister_poll(l, T0 + 200000); /* let them all expire */
-    CHECK(atyha_lister_count(l) == 0, "all expired");
+    tick(&s, l, t);
+    CHECK(atyha_lister_count(l, t) == 4, "at most 4 per pubkey (%zu)", atyha_lister_count(l, t));
+    CHECK(atyha_lister_count(l, t + 75000) == 0, "all expired");
 
-    /* 256 entries, then eviction by pow */
-    script_clear(&s);
+    /* 256 entries, the oldest of the weakest is evicted by a stronger one */
+    t = T0 + 400000;
     for (k = 0; k < 64; k++) {
         for (i = 0; i < 4; i++) {
             code_of(1000 + k * 4 + i, code);
             room_json(json, sizeof json, code, "full", 1, 2, 0);
+            s.clock = t + (k * 4 + i) * 10;
             feed(&s, json, 10 + k);
+            tick(&s, l, s.clock);
         }
     }
-    atyha_lister_poll(l, T0 + 300000);
-    CHECK(atyha_lister_count(l) == 256, "256 entries (%zu)", atyha_lister_count(l));
+    t = t + 256 * 10;
+    CHECK(atyha_lister_count(l, t) == 256, "256 entries (%zu)", atyha_lister_count(l, t));
     {
-        int min = 256;
-        size_t j;
-        int at_min = 0;
-        for (j = 0; j < atyha_lister_count(l); j++) {
-            atyha_lister_get(l, j, &e);
+        int min = 256, at_min = 0, j;
+        char oldest[9] = "";
+        int64_t oldest_seen = INT64_MAX;
+        size_t n = atyha_lister_count(l, t);
+        int sorted = 1;
+        char prev[9] = "";
+        for (j = 0; j < (int)n; j++) {
+            atyha_lister_get(l, t, (size_t)j, &e);
             if (e.pow < min) min = e.pow;
+            if (j > 0 && strcmp(prev, e.code) >= 0) sorted = 0;
+            strcpy(prev, e.code);
         }
-        for (j = 0; j < atyha_lister_count(l); j++) {
-            atyha_lister_get(l, j, &e);
-            if (e.pow == min) at_min++;
+        CHECK(sorted, "the list is sorted by code");
+        for (j = 0; j < (int)n; j++) {
+            atyha_lister_get(l, t, (size_t)j, &e);
+            if (e.pow == min) {
+                at_min++;
+                if (e.seen_ms < oldest_seen) {
+                    oldest_seen = e.seen_ms;
+                    strcpy(oldest, e.code);
+                }
+            }
         }
         CHECK(min >= 8 && min <= 11, "the minimum pow of the full list (%d) is low enough for the test", min);
-        /* a newcomer with more bits than the minimum evicts one of the minimum */
+        /* a newcomer with more bits than the minimum evicts the oldest of the minimum */
         code_of(5000, code);
         room_json(json, sizeof json, code, "strong", 1, 2, 0);
-        feed_ex(&s, json, 200, 12, 0, (int64_t)time(NULL));
-        atyha_lister_poll(l, T0 + 300100);
-        CHECK(atyha_lister_count(l) == 256, "still 256 after the eviction");
-        CHECK(find_entry(l, code) >= 0, "the newcomer with 12 bits is listed");
+        s.clock = t + 100;
+        feed_ex(&s, json, 200, 12, 0, s.clock / 1000);
+        tick(&s, l, t + 100);
+        CHECK(atyha_lister_count(l, t + 100) == 256, "still 256 after the eviction");
+        CHECK(find_entry(l, t + 100, code) >= 0, "the newcomer with 12 bits is listed");
+        CHECK(find_entry(l, t + 100, oldest) < 0, "the oldest of the minimum (%s) was evicted", oldest);
         {
             int n_min = 0;
-            for (j = 0; j < atyha_lister_count(l); j++) {
-                atyha_lister_get(l, j, &e);
+            n = atyha_lister_count(l, t + 100);
+            for (j = 0; j < (int)n; j++) {
+                atyha_lister_get(l, t + 100, (size_t)j, &e);
                 if (e.pow == min) n_min++;
             }
             CHECK(n_min == at_min - 1, "one entry of the minimum was evicted (%d -> %d)", at_min, n_min);
@@ -527,17 +755,31 @@ static void test_lister(void)
         {
             int new_min = 256;
             code_of(5001, code2);
-            for (j = 0; j < atyha_lister_count(l); j++) {
-                atyha_lister_get(l, j, &e);
+            n = atyha_lister_count(l, t + 100);
+            for (j = 0; j < (int)n; j++) {
+                atyha_lister_get(l, t + 100, (size_t)j, &e);
                 if (e.pow < new_min) new_min = e.pow;
             }
             room_json(json, sizeof json, code2, "equal", 1, 2, 0);
-            feed_ex(&s, json, 201, new_min, 1, (int64_t)time(NULL));
-            atyha_lister_poll(l, T0 + 300200);
-            CHECK(find_entry(l, code2) < 0, "a newcomer with no more bits than the minimum is ignored");
-            CHECK(atyha_lister_count(l) == 256, "still 256 (%zu)", atyha_lister_count(l));
+            s.clock = t + 200;
+            feed_ex(&s, json, 201, new_min, 1, s.clock / 1000);
+            tick(&s, l, t + 200);
+            CHECK(find_entry(l, t + 200, code2) < 0, "a newcomer with no more bits than the minimum is ignored");
+            CHECK(atyha_lister_count(l, t + 200) == 256, "still 256 (%zu)", atyha_lister_count(l, t + 200));
         }
     }
+    /* a gone with its proof of work below the minimum is ignored; with it, only from the same pubkey */
+    t = T0 + 500000;
+    s.clock = t;
+    script_clear(&s);
+    room_json(json, sizeof json, "HK4M7TRW", "keep", 1, 2, 0);
+    feed(&s, json, 1);
+    tick(&s, l, t);
+    gone_json(json, sizeof json, "HK4M7TRW");
+    feed_ex(&s, json, 1, 7, 1, t / 1000);
+    tick(&s, l, t + 10);
+    CHECK(find_entry(l, t + 10, "HK4M7TRW") >= 0, "gone below the minimum pow is ignored");
+
     atyha_lister_close(l);
     CHECK(s.destroyed, "the lister closes its bus");
     script_clear(&s);
@@ -589,10 +831,11 @@ static atyha_host* make_listed_host(atyha_memory_hub* hub, int listed)
     hc.transport.bus_open = atyha_memory_bus_open;
     hc.transport.bus_user = hub;
     h = atyha_host_create(&hc);
-    if (h && listed) atyha_host_set_listing(h, "Sala do Gustavo", 1, 2, 0, 8);
+    if (h && listed) CHECK(atyha_host_set_listing(h, "Sala do Gustavo", 1, 2, 0, 8) == 0, "set_listing");
     return h;
 }
 
+/* the in-memory hub stamps created_at with time(NULL), and the lister's clock is the wall clock (ms) */
 static void test_end_to_end(void)
 {
     atyha_memory_hub* hub = atyha_memory_hub_create();
@@ -618,38 +861,41 @@ static void test_end_to_end(void)
     strcpy(code, atyha_host_code(h));
 
     /* the host opens, announces; the lister sees it */
-    now = 5000;
+    now = (int64_t)time(NULL) * 1000;
     for (i = 0; i < 100; i++, now += 20) {
         atyha_event ev;
         while (atyha_host_poll(h, now, &ev)) {}
         atyha_lister_poll(l, now);
         observe(obs, &o, now);
     }
-    CHECK(atyha_lister_count(l) == 1, "the listed room is in the lister (%zu)", atyha_lister_count(l));
-    CHECK(atyha_lister_get(l, 0, &e) && !strcmp(e.code, code) && !strcmp(e.name, "Sala do Gustavo") && e.n == 1 &&
-              e.max == 2 && e.pw == 0 && e.pow >= 8,
+    CHECK(atyha_lister_count(l, now) == 1, "the listed room is in the lister (%zu)", atyha_lister_count(l, now));
+    CHECK(atyha_lister_get(l, now, 0, &e) && !strcmp(e.code, code) && !strcmp(e.name, "Sala do Gustavo") &&
+              e.n == 1 && e.max == 2 && e.pw == 0 && e.pow >= 8,
           "the entry has the host's values");
     CHECK(o.bad_pow == 0 && o.rooms >= 1, "rooms seen on the wire with pow (%d)", o.rooms);
     CHECK(o.gones == 0, "no gone while the room is open");
 
     /* a change is announced on the next poll */
-    atyha_host_set_listing(h, "Sala do Gustavo", 2, 2, 1, 8);
+    CHECK(atyha_host_set_listing(h, "Sala do Gustavo", 2, 2, 1, 8) == 0, "a change is accepted");
+    CHECK(atyha_host_set_listing(h, "Sala do Gustavo", 3, 2, 0, 8) == -1, "players above max is refused");
+    CHECK(atyha_host_set_listing(h, "Sala do Gustavo", 2, 2, 1, 8) == 0, "the change is accepted again");
     for (i = 0; i < 50; i++, now += 20) {
         atyha_event ev;
         while (atyha_host_poll(h, now, &ev)) {}
         atyha_lister_poll(l, now);
         observe(obs, &o, now);
     }
-    CHECK(atyha_lister_count(l) == 1 && atyha_lister_get(l, 0, &e) && e.n == 2 && e.pw == 1,
-          "the change reaches the lister (n %d pw %d)", atyha_lister_count(l) ? e.n : -1,
-          atyha_lister_count(l) ? e.pw : -1);
+    /* n and max change; pw stays as the first call set it (0), a later pw is not applied */
+    CHECK(atyha_lister_count(l, now) == 1 && atyha_lister_get(l, now, 0, &e) && e.n == 2 && e.pw == 0,
+          "the change reaches the lister (n %d pw %d)", atyha_lister_count(l, now) ? e.n : -1,
+          atyha_lister_count(l, now) ? e.pw : -1);
 
     /* the room closes: gone reaches the lister and the observer */
     atyha_host_destroy(h);
     atyha_lister_poll(l, now);
     observe(obs, &o, now);
     CHECK(o.gones >= 1, "gone is published on destroy (%d)", o.gones);
-    CHECK(atyha_lister_count(l) == 0, "the room disappears after close (%zu)", atyha_lister_count(l));
+    CHECK(atyha_lister_count(l, now) == 0, "the room disappears after close (%zu)", atyha_lister_count(l, now));
 
     /* an unlisted host is not in the directory */
     h = make_listed_host(hub, 0);
@@ -661,7 +907,7 @@ static void test_end_to_end(void)
             atyha_lister_poll(l, now);
             observe(obs, &o, now);
         }
-        CHECK(o.rooms == rooms_before && atyha_lister_count(l) == 0, "an unlisted room is not announced");
+        CHECK(o.rooms == rooms_before && atyha_lister_count(l, now) == 0, "an unlisted room is not announced");
         atyha_host_destroy(h);
     }
 
@@ -679,7 +925,7 @@ static void test_ls_rule(void)
     observer o;
     atyha_bus* obs;
     char dt[65];
-    int64_t now = 0;
+    int64_t base, now;
     int i;
     int rooms_at_11 = 0, rooms_at_16 = 0, rooms_at_24 = 0;
 
@@ -693,29 +939,75 @@ static void test_ls_rule(void)
         atyha_memory_hub_destroy(hub);
         return;
     }
+    base = (int64_t)time(NULL) * 1000;
     /* the first announce, then the observer asks at 11 s, 16 s and 24 s */
-    for (i = 0; i <= 1400; i++, now += 20) {
+    for (i = 0, now = base; i <= 1400; i++, now += 20) {
         atyha_event ev;
-        if (now == 11000) {
+        if (now == base + 11000) {
             obs->publish(obs, "{\"v\":1,\"t\":\"ls\"}", now);
             rooms_at_11 = o.rooms;
         }
-        if (now == 16000) {
+        if (now == base + 16000) {
             rooms_at_16 = o.rooms;
             obs->publish(obs, "{\"v\":1,\"t\":\"ls\"}", now);
         }
-        if (now == 24000) {
+        if (now == base + 24000) {
             rooms_at_24 = o.rooms;
             obs->publish(obs, "{\"v\":1,\"t\":\"ls\"}", now);
         }
         while (atyha_host_poll(h, now, &ev)) {}
         observe(obs, &o, now);
     }
-    CHECK(o.rooms > rooms_at_11 && o.room_at[1] > 11000 && o.room_at[1] <= 13000,
+    CHECK(o.rooms > rooms_at_11 && o.room_at[1] > base + 11000 && o.room_at[1] <= base + 13000,
           "ls at 11 s answered by 13 s (rooms %d)", o.rooms);
     CHECK(rooms_at_24 - rooms_at_16 == 0, "ls at 16 s is not answered (10 s after the room at ~12 s)");
-    CHECK(o.rooms > rooms_at_24 && o.room_at[o.room_n - 1] > 24000 && o.room_at[o.room_n - 1] <= 26000,
+    CHECK(o.rooms > rooms_at_24 && o.room_at[o.room_n - 1] > base + 24000 && o.room_at[o.room_n - 1] <= base + 26000,
           "ls at 24 s answered by 26 s");
+    atyha_host_destroy(h);
+    obs->destroy(obs);
+    atyha_memory_hub_destroy(hub);
+}
+
+/* 11.4 item 2, the check at the end of the delay: an ls is answered at its delay's end only when no room was sent
+   in the 10 s before. Here a room (a changed value) goes out during the delay, so the answer is skipped. */
+static void test_ls_delay_gap(void)
+{
+    atyha_memory_hub* hub = atyha_memory_hub_create();
+    atyha_host* h;
+    observer o;
+    atyha_bus* obs;
+    char dt[65];
+    int64_t base, now, ls_at, change_at;
+    int rooms_before_ls = 0, rooms_after = 0, i;
+
+    if (!hub) return;
+    atyha_dir_topic("ngspades", dt);
+    memset(&o, 0, sizeof o);
+    obs = atyha_memory_bus_open(hub, dt);
+    h = make_listed_host(hub, 1);
+    if (!h) {
+        obs->destroy(obs);
+        atyha_memory_hub_destroy(hub);
+        return;
+    }
+    base = (int64_t)time(NULL) * 1000;
+    ls_at = base + 45000;      /* the last room before it was the one at 30 s (about) */
+    change_at = base + 45100;  /* a value changes after the ls: a room goes out during the delay */
+    for (i = 0, now = base; i <= 2800; i++, now += 20) {
+        atyha_event ev;
+        if (now == ls_at) {
+            rooms_before_ls = o.rooms;
+            obs->publish(obs, "{\"v\":1,\"t\":\"ls\"}", now);
+        }
+        if (now == change_at) CHECK(atyha_host_set_listing(h, "changed", 1, 2, 0, 8) == 0, "change accepted");
+        while (atyha_host_poll(h, now, &ev)) {}
+        observe(obs, &o, now);
+    }
+    rooms_after = o.rooms;
+    CHECK(rooms_before_ls > 0, "a room before the ls (%d)", rooms_before_ls);
+    CHECK(rooms_after - rooms_before_ls == 1,
+          "the room of the change, and no answer to the ls at its delay's end (%d rooms after the ls)",
+          rooms_after - rooms_before_ls);
     atyha_host_destroy(h);
     obs->destroy(obs);
     atyha_memory_hub_destroy(hub);
@@ -756,9 +1048,20 @@ static void inbox_push(atyha_ws* c, const char* text)
     if (c->inbox_n < 32) c->inbox[c->inbox_n++] = nj_strdup(text);
 }
 
-static int fake_send(atyha_ws* c, const char* text, size_t len)
+/* the event object text, to every connection with a subscription (the relay) */
+static void relay_forward(const char* event_obj, atyha_ws* except)
 {
     atyha_ws* o;
+    char wrapped[4200];
+    for (o = fake_conns; o; o = o->next) {
+        if (o == except || !o->has_sub) continue;
+        snprintf(wrapped, sizeof wrapped, "[\"EVENT\",\"%s\",%s]", o->sub, event_obj);
+        inbox_push(o, wrapped);
+    }
+}
+
+static int fake_send(atyha_ws* c, const char* text, size_t len)
+{
     if (!strncmp(text, "[\"REQ\",\"", 8)) {
         const char* q = strchr(text + 8, '"');
         size_t n = q ? (size_t)(q - (text + 8)) : 0;
@@ -770,16 +1073,11 @@ static int fake_send(atyha_ws* c, const char* text, size_t len)
         snprintf(eose, sizeof eose, "[\"EOSE\",\"%s\"]", c->sub);
         inbox_push(c, eose);
     } else if (!strncmp(text, "[\"EVENT\",", 9)) {
-        char wrapped[4200];
         size_t body = len - 10; /* the {...} between ["EVENT", and the closing ] */
         if (len < 11 || len - 10 >= sizeof last_event) return -1;
         memcpy(last_event, text + 9, body);
         last_event[body] = 0;
-        for (o = fake_conns; o; o = o->next) {
-            if (o == c || !o->has_sub) continue;
-            snprintf(wrapped, sizeof wrapped, "[\"EVENT\",\"%s\",%s]", o->sub, last_event);
-            inbox_push(o, wrapped);
-        }
+        relay_forward(last_event, c);
     }
     return 0;
 }
@@ -816,6 +1114,19 @@ static void fake_close(atyha_ws* c)
     for (i = 0; i < c->inbox_n; i++) free(c->inbox[i]);
     free(c->current);
     free(c);
+}
+
+/* the messages b gets from the relays in a few polls */
+static int relay_heard(atyha_bus* b, int64_t now)
+{
+    atyha_bus_event e;
+    int i, n = 0;
+    for (i = 0; i < 20; i++) {
+        while (b->poll(b, now + i, &e)) {
+            if (e.type == ATYHA_BUS_MESSAGE) n++;
+        }
+    }
+    return n;
 }
 
 static void test_nostr_pow(void)
@@ -907,6 +1218,84 @@ static void test_nostr_pow(void)
     }
     CHECK(got, "the other bus hears the event");
     CHECK(!got || (strcmp(pk, "") != 0), "pubkey copied");
+
+    /* spec 11.3 on a relay: an event whose signature or id does not check is ignored. Each case is a
+       fresh event (a new key, so no id was seen) delivered by the relays, and a control that is valid */
+    {
+        nj_nostr_key k;
+        char eid[65], forged[160], content[160];
+        char* text;
+        size_t n;
+        int heard;
+        if (!nj_nostr_key_new(&k)) {
+            snprintf(forged, sizeof forged, "{\"v\":1,\"t\":\"gone\",\"code\":\"HK4M7TRW\"}");
+            text = nj_nostr_event(&k, dt, forged, time(NULL), eid);
+            n = text ? strlen(text) : 0;
+            if (text && n > 10) {
+                char* obj = (char*)malloc(n);
+                if (obj) {
+                    /* the control: the valid event is heard */
+                    memcpy(obj, text + 9, n - 10);
+                    obj[n - 10] = 0;
+                    relay_heard(b, now);
+                    relay_forward(obj, NULL);
+                    heard = relay_heard(b, now);
+                    CHECK(heard == 1, "a valid relay event is heard (%d)", heard);
+                    free(obj);
+                }
+            }
+            free(text);
+            nj_nostr_key_free(&k);
+        }
+        /* a changed signature */
+        if (!nj_nostr_key_new(&k)) {
+            char *obj = NULL, *p;
+            snprintf(content, sizeof content, "{\"v\":1,\"t\":\"gone\",\"code\":\"HK4M7TRW\"}");
+            text = nj_nostr_event(&k, dt, content, time(NULL), eid);
+            n = text ? strlen(text) : 0;
+            if (text && n > 10) {
+                obj = (char*)malloc(n);
+                if (obj) {
+                    memcpy(obj, text + 9, n - 10);
+                    obj[n - 10] = 0;
+                    p = strstr(obj, "\"sig\":\"");
+                    CHECK(p != NULL, "the event has a sig");
+                    if (p) p[7] = p[7] == '0' ? '1' : '0';
+                    relay_heard(b, now);
+                    relay_forward(obj, NULL);
+                    heard = relay_heard(b, now);
+                    CHECK(heard == 0, "a relay event with a bad signature is ignored (%d heard)", heard);
+                    free(obj);
+                }
+            }
+            free(text);
+            nj_nostr_key_free(&k);
+        }
+        /* a changed content under the id it was signed with */
+        if (!nj_nostr_key_new(&k)) {
+            char *obj = NULL, *p;
+            snprintf(content, sizeof content, "{\"v\":1,\"t\":\"gone\",\"code\":\"HK4M7TRW\"}");
+            text = nj_nostr_event(&k, dt, content, time(NULL), eid);
+            n = text ? strlen(text) : 0;
+            if (text && n > 10) {
+                obj = (char*)malloc(n + 1);
+                if (obj) {
+                    memcpy(obj, text + 9, n - 10);
+                    obj[n - 10] = 0;
+                    p = strstr(obj, "HK4M7TRW");
+                    CHECK(p != NULL, "the event has the code");
+                    if (p) memcpy(p, "HK4M7TRX", 8);
+                    relay_heard(b, now);
+                    relay_forward(obj, NULL);
+                    heard = relay_heard(b, now);
+                    CHECK(heard == 0, "a relay event whose id does not match its content is ignored (%d heard)", heard);
+                    free(obj);
+                }
+            }
+            free(text);
+            nj_nostr_key_free(&k);
+        }
+    }
     a->destroy(a);
     b->destroy(b);
     CHECK(fake_conns == NULL, "the fake relay connections are closed");
@@ -914,17 +1303,42 @@ static void test_nostr_pow(void)
 
 int main(int argc, char** argv)
 {
+    char* text;
+    size_t len = 0;
+    nj_value* root;
+    atyha_memory_hub* hub;
     if (atyha_crypto_init()) return 2;
     if (argc < 2) {
         printf("usage: test_directory vectors/atyha-v1.json\n");
         return 2;
     }
-    test_vectors(argv[1]);
+    text = read_file(argv[1], &len);
+    if (!text) {
+        printf("cannot read %s\n", argv[1]);
+        return 2;
+    }
+    root = nj_parse(text, len);
+    if (!root) {
+        printf("cannot parse %s\n", argv[1]);
+        free(text);
+        return 2;
+    }
+    test_pow_vectors(root);
+    test_parse_vectors(root);
+    hub = atyha_memory_hub_create();
+    if (hub) {
+        test_listing_vectors(root, hub);
+        atyha_memory_hub_destroy(hub);
+    }
+    test_scenarios(root);
     test_messages();
     test_lister();
     test_end_to_end();
     test_ls_rule();
+    test_ls_delay_gap();
     test_nostr_pow();
+    nj_free(root);
+    free(text);
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

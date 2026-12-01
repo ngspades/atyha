@@ -139,7 +139,8 @@ typedef struct nj_listing {
     int64_t ls_at;
 } nj_listing;
 
-void nj_listing_configure(nj_listing* L, const char* name, int n, int max, int pw, int pow);
+/* 0 ok; -1 when a value is out of range (nothing changes), spec 11.4 */
+int nj_listing_configure(nj_listing* L, const char* name, int n, int max, int pw, int pow);
 /* once per poll of the host: opens the subscription when the room is open,
    reads it (ls), announces */
 void nj_listing_tick(nj_listing* L, const atyha_transport* tr, const char* app, const char* code, int room_open,

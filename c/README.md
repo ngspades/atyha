@@ -197,9 +197,9 @@ password room is listed too, with `pw`); a room that is not listed is unchanged.
 
 ```c
 /* the host: listed while the room is open; gone is published on destroy */
-atyha_host_set_listing(host, "Sala do Gustavo", 1, 4, /* pw */ 0, /* pow */ 0);
-/* name: UTF-8, at most 32 code points; n: players now; max: 1..255 */
-atyha_host_set_listing(host, "Sala do Gustavo", 2, 4, 0, 0);   /* a change is sent at the next poll */
+if (atyha_host_set_listing(host, "Sala do Gustavo", 1, 4, /* pw */ 0, /* pow bits */ 18) != 0) { /* out of range */ }
+/* name: UTF-8, at most 32 code points; n: players now (0..max); max: 1..255; pw and pow: of the first call */
+atyha_host_set_listing(host, "Sala do Gustavo", 2, 4, 0, 18);   /* a change is sent at the next poll */
 
 /* a lister: any program, any time. Its bus opener is the Nostr bus of the topic it is given: */
 static atyha_bus* open_nostr(void* user, const char* topic)
@@ -209,11 +209,11 @@ static atyha_bus* open_nostr(void* user, const char* topic)
 atyha_nostr_config nc = {0};
 nc.ws = ws;                                 /* the WebSocket backend, as for the transport */
 atyha_lister* lister = atyha_lister_open("ngspades", open_nostr, &nc, 0);   /* 0: 16 bits */
-for (;;) {                                  /* every tick */
-    atyha_lister_poll(lister, now_ms);
-    for (size_t i = 0; i < atyha_lister_count(lister); i++) {
+for (;;) {                                  /* every tick; wall_ms: Unix time in ms (see below) */
+    atyha_lister_poll(lister, wall_ms);
+    for (size_t i = 0; i < atyha_lister_count(lister, wall_ms); i++) {
         atyha_room_entry e;
-        if (atyha_lister_get(lister, i, &e)) { /* e.code, e.name, e.n, e.max, e.pw: join by e.code */ }
+        if (atyha_lister_get(lister, wall_ms, i, &e)) { /* e.code, e.name, e.n, e.max, e.pw: join by e.code */ }
     }
 }
 atyha_lister_close(lister);
@@ -221,8 +221,8 @@ atyha_lister_close(lister);
 
 `atyha_lister_open` takes an `atyha_bus_open_fn` (the one of `atyha_memory_bus_open` in
 tests, or a function over `atyha_nostr_bus_open` as above).
-Proof of work (NIP-13) is mined by the host (default 18 bits) and counted by the
-lister (minimum 16 bits, `0` for that), in small slices of the polls so the frame is
+Proof of work (NIP-13) is mined by the host (1..40 bits; 18 is the usual) and counted by the
+lister (minimum 1..40 bits; `0` for 16), in small slices of the polls so the frame is
 not blocked. Entries expire 75 s after their last room; a listing is only a hint, so
 joining goes through the normal exchange. `atyha_pow_bits()` and `atyha_dir_topic()`
 expose the two pieces for tests.
@@ -252,4 +252,7 @@ for the relays (default libdatachannel; curl when `atyha_curl` was built).
   by id (the last 1024), own events and events more than 60 s off the clock are
   ignored. Received signatures are not checked (spec section 8 allows it).
 - The Nostr `created_at` uses the wall clock (`time()`); the polls' `now_ms` may be
-  any monotonic millisecond clock (`atyha_now_ms()` is one).
+  any monotonic millisecond clock (`atyha_now_ms()` is one). The lister is the exception:
+  its clock is the wall clock in ms (its `created_at` check of section 11.5 compares
+  the two), so pass `time(NULL) * 1000`-style values to `atyha_lister_poll`,
+  `atyha_lister_count` and `atyha_lister_get`.

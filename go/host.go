@@ -50,7 +50,8 @@ type HostOptions struct {
 	// Log receives diagnostic lines; may be nil.
 	Log func(line string)
 	// Listed lists the room in the directory (spec section 11) while it is
-	// open; nil keeps it unlisted. SetListing changes it later.
+	// open; nil keeps it unlisted. SetListing changes it later. Once listed
+	// the room cannot be unlisted: closing the host sends gone.
 	Listed *Listing
 
 	dirClock  func() time.Time     // tests inject one; time.Now when nil
@@ -120,9 +121,11 @@ func NewHost(opts HostOptions) (*Host, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	h := &Host{code: code, opts: opts, id: B64u(id), ctx: ctx, cancel: cancel, opened: make(chan struct{}), attempts: map[string]*attempt{}}
 	h.dir = newHostDirectory(h, opts)
-	if err := h.dir.set(opts.Listed); err != nil {
-		cancel()
-		return nil, err
+	if opts.Listed != nil {
+		if err := h.dir.apply(*opts.Listed); err != nil {
+			cancel()
+			return nil, err
+		}
 	}
 	factory := opts.Bus
 	if factory == nil {
@@ -146,11 +149,13 @@ func NewHost(opts HostOptions) (*Host, error) {
 	return h, nil
 }
 
-// SetListing changes how the room is listed: a new Listing lists it, or
-// changes what is listed (announced at once when it differs); nil unlists it
-// (gone is sent). Before the room is open it only stores the listing.
-func (h *Host) SetListing(l *Listing) error {
-	return h.dir.set(l)
+// SetListing gives the room's listing. Before the room is listed it gives
+// every field of Listing; afterwards only Name, Players and Max change (Max
+// is required), and the room is announced at once when they differ. Before
+// the room is open it only stores the listing. A bad value is an error and
+// changes nothing.
+func (h *Host) SetListing(l Listing) error {
+	return h.dir.apply(l)
 }
 
 // Code is the room's canonical code (DisplayCode formats it).

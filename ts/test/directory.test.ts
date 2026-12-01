@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Host, memoryHub, memoryDirHub, listRooms, dirTopicOf, parseDirMessage, roomText, goneText } from '../src/index.ts';
-import { LS_TEXT } from '../src/directory.ts';
+import { Host, memoryHub, memoryDirHub, listRooms, dirTopicOf, parseDirMessage, roomText, goneText, checkListing } from '../src/index.ts';
+import { DirAnnouncer, LS_TEXT } from '../src/directory.ts';
 import type { DirBusFactory, DirHandlers, RawInfo, RoomEntry } from '../src/index.ts';
 import { checkRawEvent, eventId, leadingZeroBits, mine, mineSync } from '../src/nostr.ts';
 import { ALPHABET } from '../src/code.ts';
 
+// The vectors of spec section 11 (vectors/atyha-v1.json, key "directory"): every case runs here.
 const vectors = JSON.parse(readFileSync(new URL('../../vectors/atyha-v1.json', import.meta.url), 'utf8'));
 const D = vectors.directory;
 const APP = 'ngspades';
@@ -23,7 +24,7 @@ function codeFor(i: number): string {
 
 const pk = (i: number) => i.toString(16).padStart(64, '0');
 
-/** a bus that records what is published and lets the test feed the handlers */
+/** a bus that records what is published and lets the test feed the handlers, with no relays and no signatures */
 function fakeBus() {
   let handlers: DirHandlers | undefined;
   const published: string[] = [];
@@ -39,8 +40,8 @@ function fakeBus() {
   return {
     factory,
     published,
-    feed(content: string, info: Partial<RawInfo> & { pubkey: string; pow: number; at: number }) {
-      handlers!.message(content, { id: '0'.repeat(64), createdAt: Math.floor(info.at / 1000), ...info });
+    feed(content: string, info: Omit<RawInfo, 'id'> & { id?: string }) {
+      handlers!.message(content, { id: '0'.repeat(64), ...info });
     },
   };
 }
@@ -51,7 +52,7 @@ function lister(now: () => number, minPow = 16) {
   return { fb, list };
 }
 
-// ---------------------------------------------------------------- vectors
+// ---------------------------------------------------------------- vectors: topic, messages, proof of work
 
 test('the directory topic of the vectors', () => {
   assert.equal(dirTopicOf(D.app), D.dirtopic);
@@ -70,7 +71,7 @@ test('the proof of work vector: id, bits, and the nonce from 0', () => {
   assert.equal(eventId({ ...ev, tags: p.tags }), p.id);
   assert.equal(leadingZeroBits(p.id), 16);
   const mined = mineSync(ev, 16);
-  assert.equal(mined.counter, 16868);
+  assert.equal(mined.counter, p.nonce);
   assert.equal(mined.id, p.id);
   assert.deepEqual(mined.ev.tags, p.tags);
 });
@@ -80,16 +81,15 @@ test('the pow_below vector has one bit, and a lister with minPow 16 refuses it',
   const ev = { id: below.id, pubkey: D.pow.pubkey, created_at: D.pow.created_at, kind: 21490, tags: below.tags, content: D.pow.content };
   const info = checkRawEvent(ev, D.dirtopic, false);
   assert.ok(info);
-  assert.equal(info.pow, 1);
+  assert.equal(info.pow, below.bits);
   assert.equal(info.id, below.id);
 
   const now = () => D.pow.created_at * 1000;
   const { fb, list } = lister(now);
-  fb.feed(D.pow.content, { pubkey: D.pow.pubkey, pow: 1, at: now() });
+  fb.feed(D.pow.content, { pubkey: D.pow.pubkey, pow: below.bits, createdAt: D.pow.created_at });
   assert.deepEqual(list.rooms(), []);
-  // the vector that meets the minimum is listed
-  fb.feed(D.pow.content, { pubkey: D.pow.pubkey, pow: 16, at: now() });
-  assert.equal(list.rooms().length, 1);
+  fb.feed(D.pow.content, { pubkey: D.pow.pubkey, pow: D.pow.bits, createdAt: D.pow.created_at });
+  assert.equal(list.rooms().length, 1, 'the vector that meets the minimum is listed');
   list.close();
 });
 
@@ -108,141 +108,122 @@ test('mining yields to the event loop in slices', async () => {
   assert.ok(ticked, 'a timer ran while the search went on');
 });
 
-// ---------------------------------------------------------------- parsing
+// ---------------------------------------------------------------- vectors: parsing (spec 11.2)
 
-test('valid messages', () => {
-  assert.deepEqual(parseDirMessage('{"v":1,"t":"ls"}'), { t: 'ls' });
-  assert.deepEqual(parseDirMessage('{"t":"ls","v":1,"extra":[1]}'), { t: 'ls' }); // any order, unknown fields ignored
-  assert.deepEqual(parseDirMessage('{"v":1,"t":"gone","code":"HK4M7TRW"}'), { t: 'gone', code: 'HK4M7TRW' });
-  assert.deepEqual(parseDirMessage('{"v":1,"t":"room","code":"HK4M7TRW","name":"","n":0,"max":255,"pw":true}'), {
-    t: 'room',
-    code: 'HK4M7TRW',
-    name: '',
-    n: 0,
-    max: 255,
-    pw: true,
-  });
-  // 32 code points, though 64 UTF-16 units
-  const emoji = '\u{1F600}'.repeat(32);
-  assert.ok(parseDirMessage(roomText({ code: 'HK4M7TRW', name: emoji, n: 1, max: 2, pw: false })));
+test('every parse vector is accepted or refused as its valid flag says', () => {
+  assert.ok(D.parse.length >= 48);
+  for (const p of D.parse) {
+    const got = parseDirMessage(p.text) !== null;
+    assert.equal(got, p.valid, `${p.note}: ${JSON.stringify(p.text)}`);
+  }
 });
 
-test('invalid messages are refused', () => {
-  const room = (over: Record<string, unknown>) => JSON.stringify({ v: 1, t: 'room', code: 'HK4M7TRW', name: 'x', n: 1, max: 2, pw: false, ...over });
-  const bad = [
-    'not json',
-    '[]',
-    'null',
-    '{"v":2,"t":"ls"}',
-    '{"v":"1","t":"ls"}',
-    '{"t":"ls"}',
-    '{"v":1,"t":"hello"}',
-    '{"v":1,"t":"gone","code":"hk4m7trw"}', // not canonical
-    '{"v":1,"t":"gone","code":"HK4M7TR"}', // short
-    '{"v":1,"t":"gone","code":"HK4M7TRO"}', // O is not in the alphabet
-    '{"v":1,"t":"gone","code":"HK4M7TR0"}',
-    '{"v":1,"t":"gone"}',
-    room({ code: 'hk4m7trw' }),
-    room({ code: 'HK4M7TRG' }),
-    room({ name: 'a\nb' }), // a control character
-    room({ name: 'tab\there' }),
-    room({ name: 'a'.repeat(33) }), // 33 code points
-    room({ name: undefined }),
-    room({ name: 5 }),
-    room({ n: 3 }), // n > max
-    room({ n: -1 }),
-    room({ n: 1.5 }),
-    room({ n: '1' }),
-    room({ max: 0 }),
-    room({ max: 256 }),
-    room({ max: 2.5 }),
-    room({ pw: 'false' }),
-    room({ pw: undefined }),
-  ];
-  for (const text of bad) assert.equal(parseDirMessage(text), null, text);
+// ---------------------------------------------------------------- vectors: the host's listing (spec 11.2, 11.3, 11.4)
+
+test('every listing_valid vector is accepted by the host listing check', () => {
+  for (const e of D.listing_valid) {
+    assert.doesNotThrow(() => checkListing({ name: e.name, players: e.players, max: e.max, password: false, pow: e.pow }), JSON.stringify(e));
+  }
 });
 
-// ---------------------------------------------------------------- the lister (spec 11.5)
+test('every listing_invalid vector throws in the host listing check', () => {
+  for (const e of D.listing_invalid) {
+    assert.throws(() => checkListing({ name: e.name, players: e.players, max: e.max, password: false, pow: e.pow }), /atyha/, e.note);
+  }
+});
 
-test('first seen wins, and gone only from the same pubkey', () => {
+// ---------------------------------------------------------------- vectors: the lister's scenarios (spec 11.5)
+
+interface Scenario {
+  name: string;
+  min_pow: number;
+  events: { at: number; pubkey: string; pow: number; offset: number; text: string }[];
+  checks: { at: number; rooms?: Record<string, unknown>[]; count?: number; has?: string[]; missing?: string[] }[];
+}
+
+/** runs one scenario: events in order at their local times, the clock at each check's time, then the asserts */
+function runScenario(s: Scenario) {
+  let clock = 0;
+  const fb = fakeBus();
+  const list = listRooms({ app: APP, minPow: s.min_pow, bus: fb.factory, now: () => clock });
+  try {
+    let next = 0;
+    for (const c of s.checks) {
+      while (next < s.events.length && s.events[next].at <= c.at) {
+        const e = s.events[next++];
+        clock = e.at;
+        // created_at is the local time in seconds plus the offset (vectors: offset = created_at minus local time)
+        fb.feed(e.text, { pubkey: e.pubkey, pow: e.pow, createdAt: Math.floor(e.at / 1000) + e.offset });
+      }
+      clock = c.at;
+      const where = `${s.name} @${c.at}`;
+      const rooms = list.rooms();
+      const codes = rooms.map((r) => r.code);
+      if (c.rooms !== undefined) {
+        // each row shows the fields the expected row has (name may be absent in the vector)
+        const got = rooms.map((r, i) => {
+          const all: Record<string, unknown> = { code: r.code, name: r.name, players: r.players, max: r.max, password: r.password, pow: r.pow };
+          const out: Record<string, unknown> = {};
+          for (const k of Object.keys(c.rooms![i] ?? {})) out[k] = all[k];
+          return out;
+        });
+        assert.deepEqual(got, c.rooms, where);
+      }
+      if (c.count !== undefined) assert.equal(rooms.length, c.count, `${where} count`);
+      for (const code of c.has ?? []) assert.ok(codes.includes(code), `${where} has ${code}`);
+      for (const code of c.missing ?? []) assert.ok(!codes.includes(code), `${where} missing ${code}`);
+    }
+  } finally {
+    list.close();
+  }
+}
+
+test('every directory scenario of the vectors holds', () => {
+  assert.ok(D.scenarios.length >= 8);
+  for (const s of D.scenarios as Scenario[]) runScenario(s);
+});
+
+// ---------------------------------------------------------------- the lister: the rules the vectors do not spell out
+
+test('minPow must be 1 to 40 bits', () => {
+  const fb = fakeBus();
+  for (const bad of [0, 41, 16.5, NaN]) {
+    assert.throws(() => listRooms({ app: APP, minPow: bad, bus: fb.factory }), /minPow/, String(bad));
+  }
+  const ok = listRooms({ app: APP, minPow: 40, bus: fb.factory });
+  ok.close();
+});
+
+test('rooms() is sorted by code, byte order', () => {
+  let t = 1_000_000;
+  const { fb, list } = lister(() => t);
+  for (const c of ['ZZZZZZZZ', 'AAAAAAAA', 'MMMMMMMM']) {
+    fb.feed(roomText({ code: c, name: '', n: 1, max: 2, pw: false }), { pubkey: pk(c.charCodeAt(0)), pow: 16, createdAt: t / 1000 });
+  }
+  assert.deepEqual(list.rooms().map((r) => r.code), ['AAAAAAAA', 'MMMMMMMM', 'ZZZZZZZZ']);
+  list.close();
+});
+
+test('a lister sees gone only from the key that listed the room, and the entry leaves the list', () => {
   let t = 1_000_000;
   const { fb, list } = lister(() => t);
   const code = codeFor(1);
-  fb.feed(roomText({ code, name: 'first', n: 1, max: 2, pw: false }), { pubkey: pk(1), pow: 16, at: t });
-  fb.feed(roomText({ code, name: 'second', n: 2, max: 2, pw: false }), { pubkey: pk(2), pow: 30, at: t });
-  assert.equal(list.rooms()[0].name, 'first');
-  fb.feed(goneText(code), { pubkey: pk(2), pow: 16, at: t });
-  assert.equal(list.rooms().length, 1, 'gone from another pubkey is ignored');
-  fb.feed(goneText(code), { pubkey: pk(1), pow: 16, at: t });
+  fb.feed(roomText({ code, name: 'a', n: 1, max: 2, pw: false }), { pubkey: pk(1), pow: 16, createdAt: t / 1000 });
+  fb.feed(goneText(code), { pubkey: pk(2), pow: 16, createdAt: t / 1000 });
+  assert.equal(list.rooms().length, 1);
+  fb.feed(goneText(code), { pubkey: pk(1), pow: 16, createdAt: t / 1000 });
   assert.deepEqual(list.rooms(), []);
   list.close();
 });
 
-test('the same pubkey replaces its entry', () => {
-  let t = 1_000_000;
-  const { fb, list } = lister(() => t);
-  fb.feed(roomText({ code: codeFor(2), name: 'a', n: 1, max: 4, pw: false }), { pubkey: pk(1), pow: 16, at: t });
-  fb.feed(roomText({ code: codeFor(2), name: 'b', n: 3, max: 4, pw: true }), { pubkey: pk(1), pow: 17, at: t });
-  assert.deepEqual(list.rooms().map(({ name, players, password, pow }) => ({ name, players, password, pow })), [
-    { name: 'b', players: 3, password: true, pow: 17 },
-  ]);
+test('an ls is not a room', () => {
+  const { fb, list } = lister(() => 1_000_000);
+  fb.feed(LS_TEXT, { pubkey: pk(1), pow: 30, createdAt: 1000 });
+  assert.deepEqual(list.rooms(), []);
   list.close();
 });
 
-test('an entry expires 75 s after its last room', () => {
-  let t = 1_000_000;
-  const { fb, list } = lister(() => t);
-  fb.feed(roomText({ code: codeFor(3), name: '', n: 1, max: 2, pw: false }), { pubkey: pk(1), pow: 16, at: t });
-  t += 70_000;
-  fb.feed(roomText({ code: codeFor(3), name: '', n: 1, max: 2, pw: false }), { pubkey: pk(1), pow: 16, at: t });
-  t += 74_999;
-  assert.equal(list.rooms().length, 1);
-  t += 1;
-  assert.equal(list.rooms().length, 0, 'gone 75 s after the last room');
-  list.close();
-});
-
-test('the lowest proof of work is refused below the minimum, and the clock skew is 60 s', () => {
-  let t = 1_000_000;
-  const { fb, list } = lister(() => t);
-  const msg = roomText({ code: codeFor(4), name: '', n: 1, max: 2, pw: false });
-  fb.feed(msg, { pubkey: pk(1), pow: 15, at: t });
-  assert.equal(list.rooms().length, 0);
-  fb.feed(msg, { pubkey: pk(1), pow: 16, createdAt: t / 1000 - 61, at: t });
-  assert.equal(list.rooms().length, 0, 'created 61 s ago');
-  fb.feed(msg, { pubkey: pk(1), pow: 16, createdAt: t / 1000 - 59, at: t });
-  assert.equal(list.rooms().length, 1);
-  list.close();
-});
-
-test('at most 4 entries per pubkey, the lowest proof of work is evicted by a higher one only', () => {
-  let t = 1_000_000;
-  const { fb, list } = lister(() => t);
-  for (let i = 0; i < 4; i++) fb.feed(roomText({ code: codeFor(10 + i), name: '', n: 1, max: 2, pw: false }), { pubkey: pk(1), pow: 16, at: t });
-  assert.equal(list.rooms().length, 4);
-  fb.feed(roomText({ code: codeFor(20), name: '', n: 1, max: 2, pw: false }), { pubkey: pk(1), pow: 16, at: t });
-  assert.equal(list.rooms().length, 4, 'an equal one does not evict');
-  assert.ok(!list.rooms().some((r) => r.code === codeFor(20)));
-  fb.feed(roomText({ code: codeFor(20), name: '', n: 1, max: 2, pw: false }), { pubkey: pk(1), pow: 17, at: t });
-  assert.equal(list.rooms().length, 4);
-  assert.ok(list.rooms().some((r) => r.code === codeFor(20)));
-  list.close();
-});
-
-test('at most 256 entries, evicted by proof of work', () => {
-  let t = 1_000_000;
-  const { fb, list } = lister(() => t);
-  for (let i = 0; i < 256; i++) fb.feed(roomText({ code: codeFor(100 + i), name: '', n: 1, max: 2, pw: false }), { pubkey: pk(1000 + i), pow: 16, at: t });
-  assert.equal(list.rooms().length, 256);
-  fb.feed(roomText({ code: codeFor(999), name: '', n: 1, max: 2, pw: false }), { pubkey: pk(5000), pow: 16, at: t });
-  assert.equal(list.rooms().length, 256, 'full, and not more bits: ignored');
-  fb.feed(roomText({ code: codeFor(999), name: '', n: 1, max: 2, pw: false }), { pubkey: pk(5000), pow: 19, at: t });
-  assert.equal(list.rooms().length, 256);
-  assert.ok(list.rooms().some((r) => r.code === codeFor(999)));
-  list.close();
-});
-
-test('ls is not a room; the lister publishes ls once subscribed', () => {
+test('the lister publishes ls once subscribed', () => {
   const fb = fakeBus();
   const handlers: { ready?: () => void } = {};
   const list = listRooms({
@@ -256,6 +237,24 @@ test('ls is not a room; the lister publishes ls once subscribed', () => {
   handlers.ready!();
   assert.deepEqual(fb.published, [LS_TEXT]);
   list.close();
+});
+
+test('a host answers ls once: not again within 10 s of its last room (spec 11.4)', async () => {
+  const fb = fakeBus();
+  const ann = new DirAnnouncer({
+    app: APP,
+    code: codeFor(9),
+    bus: fb.factory,
+    pow: 1,
+    state: () => ({ name: 'x', max: 2, players: 1, password: false, pow: 1 }),
+  });
+  ann.start();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(fb.published.length, 1, 'the room is published when it opens');
+  fb.feed(LS_TEXT, { pubkey: pk(9), pow: 0, createdAt: 0 });
+  await new Promise((r) => setTimeout(r, 2_200));
+  assert.equal(fb.published.length, 1, 'the ls is not answered: a room went out a moment ago');
+  ann.close();
 });
 
 // ---------------------------------------------------------------- the Nostr directory bus, with a fake relay socket
@@ -306,7 +305,6 @@ test('the Nostr directory bus: signed events with proof of work, checked by the 
   for (const ev of events) wsB.onmessage!({ data: JSON.stringify(['EVENT', sub[1], ev]) });
   assert.equal(got.length, 2);
   assert.ok(got[0].info.pow >= 8);
-  assert.equal(got[1].info.pow >= 0, true);
   assert.equal(got[0].info.pubkey, events[0].pubkey);
 
   // a tampered content is not delivered
@@ -351,6 +349,11 @@ test('a listed host is seen by a lister, updates, and goes at close', async () =
   host.setListing({ players: 2, name: 'Sala 2' });
   await waitFor(() => mine()?.players === 2 && mine()?.name === 'Sala 2');
 
+  // password and pow cannot be changed by setListing: the room keeps its password flag
+  (host as unknown as { setListing(c: object): void }).setListing({ password: false, players: 1, name: 'Sala 3' });
+  await waitFor(() => mine()?.name === 'Sala 3');
+  assert.equal(mine()!.password, true);
+
   host.close();
   await waitFor(() => mine() === undefined, 4_000);
   list.close();
@@ -358,10 +361,24 @@ test('a listed host is seen by a lister, updates, and goes at close', async () =
 
 test('the listing is checked when it is made', () => {
   const dir = memoryDirHub();
-  assert.throws(() => new Host({ app: APP, bus: memoryHub(), listed: { max: 0, dirBus: dir }, onOffer: ({ sdp }) => ({ sdp }) }), /max/);
-  assert.throws(() => new Host({ app: APP, bus: memoryHub(), listed: { max: 2, players: 3, dirBus: dir }, onOffer: ({ sdp }) => ({ sdp }) }), /players/);
-  assert.throws(() => new Host({ app: APP, bus: memoryHub(), listed: { name: 'a\tb', dirBus: dir }, onOffer: ({ sdp }) => ({ sdp }) }), /name/);
-  const host = new Host({ app: APP, bus: memoryHub(), onOffer: ({ sdp }) => ({ sdp }) });
+  const onOffer = ({ sdp }: { sdp: string }) => ({ sdp });
+  assert.throws(() => new Host({ app: APP, bus: memoryHub(), listed: { max: 0, dirBus: dir }, onOffer }), /max/);
+  assert.throws(() => new Host({ app: APP, bus: memoryHub(), listed: {} as any, onOffer }), /max/, 'max is required');
+  assert.throws(() => new Host({ app: APP, bus: memoryHub(), listed: { max: 2, players: 3, dirBus: dir }, onOffer }), /players/);
+  assert.throws(() => new Host({ app: APP, bus: memoryHub(), listed: { max: 2, pow: 0, dirBus: dir }, onOffer }), /proof of work/);
+  assert.throws(() => new Host({ app: APP, bus: memoryHub(), listed: { max: 2, pow: 41, dirBus: dir }, onOffer }), /proof of work/);
+  assert.throws(() => new Host({ app: APP, bus: memoryHub(), listed: { name: 'a\tb', max: 2, dirBus: dir }, onOffer }), /name/);
+  const host = new Host({ app: APP, bus: memoryHub(), onOffer });
   assert.throws(() => host.setListing({ players: 1 }), /not listed/);
+  host.close();
+});
+
+test('setListing refuses a value out of range and leaves the listing as it was', () => {
+  const dir = memoryDirHub();
+  const host = new Host({ app: APP, bus: memoryHub(), listed: { max: 2, dirBus: dir }, onOffer: ({ sdp }) => ({ sdp }) });
+  assert.throws(() => host.setListing({ max: 256 }), /max/);
+  assert.throws(() => host.setListing({ players: 3 }), /players/);
+  assert.throws(() => host.setListing({ name: 'x'.repeat(33) }), /name/);
+  host.setListing({ max: 4, players: 3 }); // in range: accepted
   host.close();
 });

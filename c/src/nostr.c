@@ -245,6 +245,67 @@ static void remember(nostr_bus* b, const uint8_t id[32])
     if (b->seen_n < SEEN_MAX) b->seen_n++;
 }
 
+/* the tags of an event as NIP-01 serializes them (compact, strings escaped
+   as in nj_buf_json_str); NULL when a tag is not an array of strings */
+static char* tags_text(const nj_value* tags)
+{
+    nj_buf b = {0};
+    const nj_value *t, *e;
+    int first_tag = 1;
+    nj_buf_putc(&b, '[');
+    for (t = tags->child; t; t = t->next) {
+        int first = 1;
+        if (t->type != NJ_ARRAY) goto fail;
+        if (!first_tag) nj_buf_putc(&b, ',');
+        first_tag = 0;
+        nj_buf_putc(&b, '[');
+        for (e = t->child; e; e = e->next) {
+            if (e->type != NJ_STRING) goto fail;
+            if (!first) nj_buf_putc(&b, ',');
+            first = 0;
+            nj_buf_json_str(&b, e->str, e->len);
+        }
+        nj_buf_putc(&b, ']');
+    }
+    nj_buf_putc(&b, ']');
+    return nj_buf_take(&b);
+fail:
+    nj_buf_free(&b);
+    return NULL;
+}
+
+/* spec 11.3 on a relay: the id is the NIP-01 hash of the event and the sig
+   is BIP-340 over that id, by the pubkey. 1 when both hold. */
+static int event_verified(const nostr_bus* b, const nj_value* ev, const uint8_t idb[32])
+{
+    const nj_value *pubkey_v = nj_get(ev, "pubkey"), *sig_v = nj_get(ev, "sig"), *created = nj_get(ev, "created_at");
+    const nj_value *content = nj_get(ev, "content"), *tags = nj_get(ev, "tags");
+    const secp256k1_context* ctx = (const secp256k1_context*)b->key.ctx;
+    secp256k1_xonly_pubkey xpk;
+    uint8_t pk[32], sig[64], h[32];
+    char* tags_json;
+    char* ser;
+    int ok = 0;
+    if (!pubkey_v || pubkey_v->type != NJ_STRING || pubkey_v->len != 64) return 0;
+    if (!sig_v || sig_v->type != NJ_STRING || sig_v->len != 128) return 0;
+    if (!created || created->type != NJ_NUMBER || !(created->num <= 4e9 && created->num >= -4e9)) return 0;
+    if (created->num != (double)(int64_t)created->num) return 0;
+    if (!content || content->type != NJ_STRING || !tags || tags->type != NJ_ARRAY) return 0;
+    if (nj_unhex(pubkey_v->str, 64, pk) || nj_unhex(sig_v->str, 128, sig)) return 0;
+    tags_json = tags_text(tags);
+    if (!tags_json) return 0;
+    /* the C serialization stops at a NUL byte: a content holding one does not verify (no directory message has one) */
+    ser = nj_nostr_serialize_tags(pubkey_v->str, (int64_t)created->num, ATYHA_KIND, tags_json, content->str);
+    free(tags_json);
+    if (!ser) return 0;
+    crypto_hash_sha256(h, (const uint8_t*)ser, strlen(ser));
+    free(ser);
+    if (memcmp(h, idb, 32) != 0) return 0;
+    if (ctx && secp256k1_xonly_pubkey_parse(ctx, &xpk, pk) && secp256k1_schnorrsig_verify(ctx, sig, idb, 32, &xpk))
+        ok = 1;
+    return ok;
+}
+
 static void on_event(nostr_bus* b, const nj_value* ev)
 {
     const nj_value *id, *content, *kind, *tags, *created, *pubkey, *t;
@@ -271,6 +332,8 @@ static void on_event(nostr_bus* b, const nj_value* ev)
     created = nj_get(ev, "created_at");
     now_s = (double)time(NULL);
     if (!created || created->type != NJ_NUMBER || created->num - now_s > SKEW_S || now_s - created->num > SKEW_S) return;
+    /* section 8 lets a receiver skip the signature; 11.3 requires it for the directory: check every event */
+    if (!event_verified(b, ev, idb)) return;
     remember(b, idb);
     pubkey = nj_get(ev, "pubkey");
     if (pubkey && pubkey->type == NJ_STRING && !strcmp(pubkey->str, b->key.pubkey_hex)) return; /* our own */

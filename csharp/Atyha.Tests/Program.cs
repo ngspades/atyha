@@ -55,6 +55,7 @@ static class Program
         Misc();
         Sessions();
         DirectoryTests();
+        DirectoryVectorTests();
         string filter = args.Length > 0 ? args[0] : null;
         foreach (var (name, run) in tests)
         {
@@ -661,6 +662,149 @@ static class Program
         f.Deliver(Atyha.Directory.RoomJson(code, name, n, max, pw), pk, createdAt ?? c.Now.ToUnixTimeSeconds(), IdWithBits(pow, salt));
     }
 
+    static bool Flag(JsonValue v) { return ((JsonBool)v).Value; }
+
+    static JsonObject DirVectors()
+    {
+        return JsonObject.Parse(File.ReadAllText(FindUp("vectors/atyha-v1.json")))["directory"].AsObject;
+    }
+
+    static readonly long ScenarioBase = 1_764_547_200;
+
+    /// <summary>runs one lister scenario of vectors directory.scenarios: events at their `at`, checks after them</summary>
+    static void RunScenario(JsonObject sc)
+    {
+        var loop = new AtyhaLoop();
+        var fake = new FakeDir();
+        var clock = new ManualClock { Now = DateTimeOffset.FromUnixTimeSeconds(ScenarioBase) };
+        var lister = Atyha.Directory.List(new ListOptions
+        {
+            App = "dir-vectors", MinPow = (int)sc["min_pow"].AsNumber, Loop = loop, Clock = () => clock.Now,
+            Bus = (t, h, l) => { fake.H = h; return fake; },
+        });
+        loop.Update();
+        var events = sc["events"].AsArray;
+        int next = 0;
+        void At(long ms) { clock.Now = DateTimeOffset.FromUnixTimeMilliseconds(ScenarioBase * 1000 + ms); }
+        void DeliverUpTo(long ms)
+        {
+            while (next < events.Count && (long)events[next].AsObject["at"].AsNumber <= ms)
+            {
+                var e = events[next].AsObject;
+                At((long)e["at"].AsNumber);
+                long createdAt = clock.Now.ToUnixTimeSeconds() + (long)e["offset"].AsNumber;
+                fake.Deliver(e["text"].AsString, e["pubkey"].AsString, createdAt, IdWithBits((int)e["pow"].AsNumber, next + 1));
+                next++;
+            }
+        }
+        foreach (var cv in sc["checks"].AsArray)
+        {
+            var c = cv.AsObject;
+            long at = (long)c["at"].AsNumber;
+            DeliverUpTo(at);
+            At(at);
+            var rooms = lister.Rooms;
+            string where = "check at " + at + " ";
+            if (c["rooms"] != null)
+            {
+                var want = c["rooms"].AsArray;
+                Eq(want.Count.ToString(), rooms.Count.ToString(), where + "count of rooms");
+                for (int i = 0; i < want.Count; i++)
+                {
+                    var w = want[i].AsObject;
+                    var g = rooms[i];
+                    Eq(w["code"].AsString, g.Code, where + "code");
+                    if (w["name"] != null) Eq(w["name"].AsString, g.Name, where + "name of " + g.Code);
+                    Eq(((int)w["players"].AsNumber).ToString(), g.Players.ToString(), where + "players of " + g.Code);
+                    Eq(((int)w["max"].AsNumber).ToString(), g.Max.ToString(), where + "max of " + g.Code);
+                    Eq(Flag(w["password"]).ToString(), g.Password.ToString(), where + "password of " + g.Code);
+                    Eq(((int)w["pow"].AsNumber).ToString(), g.Pow.ToString(), where + "pow of " + g.Code);
+                }
+            }
+            if (c["count"] != null) Eq(((int)c["count"].AsNumber).ToString(), rooms.Count.ToString(), where + "count");
+            if (c["has"] != null)
+                foreach (var code in c["has"].AsArray)
+                    True(rooms.Any(r => r.Code == code.AsString), where + "has " + code.AsString);
+            if (c["missing"] != null)
+                foreach (var code in c["missing"].AsArray)
+                    True(!rooms.Any(r => r.Code == code.AsString), where + "missing " + code.AsString);
+        }
+        DeliverUpTo(long.MaxValue);
+        lister.Dispose();
+        loop.Dispose();
+    }
+
+    static void DirectoryVectorTests()
+    {
+        Test("directory vectors: every parse case", () =>
+        {
+            var parse = DirVectors()["parse"].AsArray;
+            True(parse.Count > 0, "there are parse cases");
+            foreach (var pv in parse)
+            {
+                var p = pv.AsObject;
+                string text = p["text"].AsString;
+                bool valid = Flag(p["valid"]);
+                bool got = Atyha.Directory.ParseMessage(text) != null;
+                True(got == valid, $"parse \"{text}\" ({p["note"].AsString}): expected valid={valid}");
+            }
+        });
+        Test("directory vectors: listing_valid are accepted by the host", () =>
+        {
+            var hub = new MemoryHub();
+            foreach (var lv in DirVectors()["listing_valid"].AsArray)
+            {
+                var l = lv.AsObject;
+                var host = new Host(new HostOptions
+                {
+                    App = "dir-vectors", Bus = hub.Factory, Loop = new AtyhaLoop(), OnOffer = o => Task.FromResult(OfferReply.Answer("x")),
+                    Listed = new ListingOptions
+                    {
+                        Name = l["name"].AsString, Players = (int)l["players"].AsNumber, Max = (int)l["max"].AsNumber,
+                        Pow = (int)l["pow"].AsNumber, DirBus = hub.DirFactory,
+                    },
+                });
+                host.Close();
+            }
+        });
+        Test("directory vectors: listing_invalid throw ArgumentException (never clamped)", () =>
+        {
+            var hub = new MemoryHub();
+            foreach (var lv in DirVectors()["listing_invalid"].AsArray)
+            {
+                var l = lv.AsObject;
+                string note = l["note"].AsString;
+                bool threw = false;
+                try
+                {
+                    var host = new Host(new HostOptions
+                    {
+                        App = "dir-vectors", Bus = hub.Factory, Loop = new AtyhaLoop(), OnOffer = o => Task.FromResult(OfferReply.Answer("x")),
+                        Listed = new ListingOptions
+                        {
+                            Name = l["name"].AsString, Players = (int)l["players"].AsNumber, Max = (int)l["max"].AsNumber,
+                            Pow = (int)l["pow"].AsNumber, DirBus = hub.DirFactory,
+                        },
+                    });
+                    host.Close();
+                }
+                catch (ArgumentException) { threw = true; }
+                True(threw, "listing refused: " + note);
+            }
+        });
+        Test("directory vectors: every scenario through the lister", () =>
+        {
+            var scenarios = DirVectors()["scenarios"].AsArray;
+            True(scenarios.Count > 0, "there are scenarios");
+            foreach (var sv in scenarios)
+            {
+                var sc = sv.AsObject;
+                try { RunScenario(sc); }
+                catch (Exception e) { throw new Exception("scenario \"" + sc["name"].AsString + "\": " + e.Message, e); }
+            }
+        });
+    }
+
     static void DirectoryTests()
     {
         Test("directory: topic, messages and proof of work of the vectors", () =>
@@ -824,6 +968,40 @@ static class Program
             True(Array.Exists(rooms.ToArray(), e => e.Code == CodeOf(300) && e.Pow == 9), "the higher pow is in");
             Eq("255", rooms.Count(e => e.Pow == 8).ToString(), "one of the pow 8 entries went");
             lister.Dispose();
+        });
+        Test("directory: lister, eviction takes the oldest of the weakest, a refresh counts as new", () =>
+        {
+            var (lister, f, loop, c) = ListerFixture();
+            for (int i = 0; i < 256; i++) RoomEv(f, c, PubkeyOf(i / 4), CodeOf(i), "r", 1, 2, false, 8, i + 1);
+            c.Now = c.Now.AddSeconds(1);
+            RoomEv(f, c, PubkeyOf(0), CodeOf(0), "refreshed", 1, 2, false, 8, 900); // the first entry is now the newest
+            RoomEv(f, c, PubkeyOf(100), CodeOf(300), "more", 1, 2, false, 9, 901);
+            var rooms = lister.Rooms;
+            Eq("256", rooms.Count.ToString(), "still 256");
+            True(rooms.Any(r => r.Code == CodeOf(0)), "the refreshed entry stays");
+            // every other entry shares the same time and proof: the tie goes to the smallest code in byte order
+            var victim = Enumerable.Range(1, 255).Select(CodeOf).OrderBy(x => x, StringComparer.Ordinal).First();
+            True(!rooms.Any(r => r.Code == victim), "the smallest code of the oldest weakest went");
+            lister.Dispose();
+        });
+        Test("directory: lister, MinPow is 1 to 40 and the listing defaults", () =>
+        {
+            foreach (int bad in new[] { 0, 41 })
+            {
+                bool threw = false;
+                try { Atyha.Directory.List(new ListOptions { App = "dir-test", MinPow = bad, Loop = new AtyhaLoop(), Bus = (t, h, l) => new FakeDir() }); }
+                catch (ArgumentException) { threw = true; }
+                True(threw, "MinPow " + bad + " refused");
+            }
+            Eq("16", new ListOptions().MinPow.ToString(), "lister default");
+            var lo = new ListingOptions();
+            Eq("", lo.Name, "name default");
+            Eq("1", lo.Players.ToString(), "players default");
+            Eq("18", lo.Pow.ToString(), "pow default");
+            True(lo.Password == null, "password default: from the room");
+            bool threw2 = false;
+            try { Atyha.Directory.CheckListing("", 0, 0, 18); } catch (ArgumentException) { threw2 = true; }
+            True(threw2, "max is required");
         });
         Test("directory: messages and proof of work, the nostr bus (fake relay)", () =>
         {

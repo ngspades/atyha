@@ -51,7 +51,7 @@ export interface HostOptions {
 }
 
 /** the part of a listing a host may change while it is open */
-export type ListingChange = Partial<Pick<ListingState, 'name' | 'max' | 'players' | 'password'>>;
+export type ListingChange = Partial<Pick<ListingState, 'name' | 'max' | 'players'>>;
 
 interface Attempt {
   joiner: string;
@@ -76,6 +76,7 @@ export class Host {
   private hellos: number[] = [];
   private sweeper;
   private opened = false;
+  private closed = false;
   private options: HostOptions;
   private announcer?: DirAnnouncer;
   private listing?: ListingState;
@@ -91,9 +92,9 @@ export class Host {
       const l = options.listed;
       const listing: ListingState = {
         name: l.name ?? '',
-        max: l.max ?? 2,
+        max: l.max,
         players: l.players ?? 1,
-        password: l.password ?? this.password !== '',
+        password: l.password ?? (this.password !== ''),
         pow: l.pow ?? HOST_POW,
       };
       checkListing(listing);
@@ -111,7 +112,7 @@ export class Host {
     this.bus = factory(topicOf(options.app, code), {
       message: (m) => this.onMessage(m),
       ready: () => {
-        if (!this.opened) {
+        if (!this.opened && !this.closed) {
           this.opened = true;
           options.onOpen?.();
           this.announcer?.start();
@@ -130,18 +131,24 @@ export class Host {
   }
 
   /**
-   * Changes what the directory shows (players, name, max, password). Throws when the host is not listed or the
-   * new listing is out of range. Takes effect at once when the room is open.
+   * Changes what the directory shows: name, players and max only (spec 11.4; password and pow stay). Throws when
+   * the host is not listed or the new listing is out of range. Publishes at once when the room is open.
    */
   setListing(change: ListingChange) {
     if (!this.announcer || !this.listing) throw new Error('atyha: this host is not listed (pass listed)');
-    const next = { ...this.listing, ...change };
+    const next: ListingState = {
+      ...this.listing,
+      name: change.name ?? this.listing.name,
+      players: change.players ?? this.listing.players,
+      max: change.max ?? this.listing.max,
+    };
     checkListing(next);
     this.listing = next;
     this.announcer.changed();
   }
 
   close() {
+    this.closed = true;
     clearInterval(this.sweeper);
     this.announcer?.close();
     this.bus.close();

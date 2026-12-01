@@ -14,19 +14,21 @@
 #include "internal.h"
 #include "atyha_crypto.h"
 
-#define DEFAULT_POW 18
 #define DEFAULT_MIN_POW 16
-#define POW_MAX 64
+#define POW_MIN 1
+#define POW_MAX 40
 #define ANNOUNCE_MS 30000
 #define LS_ANSWER_GAP_MS 10000
 #define LS_DELAY_MS 2000
 #define LS_EVERY_MS 20000
 #define LIFETIME_MS 75000
-#define SKEW_S 60
+#define SKEW_MS 60000
+#define SKEW_MAX_S 4000000000LL
 #define ENTRIES_MAX 256
 #define PER_KEY_MAX 4
 #define NAME_MAX_CP 32
 #define NAME_MAX_BYTES 128
+#define LISTED_MAX 255
 #define GONE_WAIT_MS 2000
 #define DIR_POLL_MAX 512
 
@@ -59,70 +61,117 @@ void atyha_dir_topic(const char* app, char out[65])
     nj_hex(h, 32, out);
 }
 
-/* ------------------------------------------------------------ messages */
+/* ------------------------------------------------------------ names */
 
-/* the name rules of 11.2: at most 32 code points, no control characters */
-static int name_ok(const char* s, size_t len)
+/* one code point of strict UTF-8 at s[*i] (len bytes); 0 when the bytes are
+   not valid UTF-8 (no overlong forms, no surrogates, at most U+10FFFF) */
+static int utf8_cp(const unsigned char* s, size_t len, size_t* i, uint32_t* cp)
 {
-    size_t i;
-    int cp = 0;
-    if (len > NAME_MAX_BYTES) return 0;
-    for (i = 0; i < len; i++) {
-        unsigned char c = (unsigned char)s[i];
-        if (c < 0x20 || c == 0x7f) return 0;
-        if (c == 0xc2 && i + 1 < len && (unsigned char)s[i + 1] >= 0x80 && (unsigned char)s[i + 1] <= 0x9f) return 0;
-        if ((c & 0xc0) != 0x80) cp++;
+    uint32_t c = s[*i], v;
+    size_t k, need;
+    if (c < 0x80) {
+        *cp = c;
+        (*i)++;
+        return 1;
     }
-    return cp <= NAME_MAX_CP;
+    if (c >= 0xc2 && c <= 0xdf) {
+        need = 1;
+        v = c & 0x1f;
+    } else if (c >= 0xe0 && c <= 0xef) {
+        need = 2;
+        v = c & 0x0f;
+    } else if (c >= 0xf0 && c <= 0xf4) {
+        need = 3;
+        v = c & 0x07;
+    } else {
+        return 0;
+    }
+    if (len - *i - 1 < need) return 0;
+    for (k = 1; k <= need; k++) {
+        uint32_t b = s[*i + k];
+        if ((b & 0xc0) != 0x80) return 0;
+        v = (v << 6) | (b & 0x3f);
+    }
+    if ((need == 2 && (v < 0x800 || (v >= 0xd800 && v <= 0xdfff))) || (need == 3 && (v < 0x10000 || v > 0x10ffff)))
+        return 0;
+    *cp = v;
+    *i += need + 1;
+    return 1;
 }
 
-static int int_field(const nj_value* obj, const char* key, int lo, int hi, int* out)
+/* 1 when the len bytes are a name of spec 11.2: valid UTF-8, at most 32 code
+   points, none of category Cc (U+0000-U+001F, U+007F-U+009F). Empty is fine. */
+static int name_valid(const char* s, size_t len)
 {
-    const nj_value* f = nj_get(obj, key);
-    if (!f || f->type != NJ_NUMBER || f->num < lo || f->num > hi) return 0;
-    if (f->num != (double)(int)f->num) return 0;
+    const unsigned char* u = (const unsigned char*)s;
+    size_t i = 0;
+    int cps = 0;
+    if (len > NAME_MAX_BYTES) return 0;
+    while (i < len) {
+        uint32_t cp;
+        if (!utf8_cp(u, len, &i, &cp)) return 0;
+        if (cp < 0x20 || (cp >= 0x7f && cp <= 0x9f)) return 0;
+        if (++cps > NAME_MAX_CP) return 0;
+    }
+    return 1;
+}
+
+/* ------------------------------------------------------------ messages */
+
+/* a JSON number that is an integer in [lo, hi] */
+static int int_in(const nj_value* f, int lo, int hi, int* out)
+{
+    if (!f || f->type != NJ_NUMBER) return 0;
+    if (!(f->num >= lo && f->num <= hi)) return 0; /* also false for NaN */
+    if ((double)(int)f->num != f->num) return 0;
     *out = (int)f->num;
     return 1;
 }
 
+/* the canonical code (section 3): exactly 8 symbols, no other spelling */
 static int code_field(const nj_value* obj, char out[ATYHA_CODE_LEN + 1])
 {
-    const char* s = nj_get_str(obj, "code");
+    const nj_value* f = nj_get(obj, "code");
     char canon[ATYHA_CODE_LEN + 1];
-    if (!s || !atyha_code_parse(s, canon) || strcmp(canon, s)) return 0;
-    memcpy(out, canon, sizeof canon);
+    if (!f || f->type != NJ_STRING || f->len != ATYHA_CODE_LEN) return 0;
+    if (!atyha_code_parse(f->str, canon) || memcmp(canon, f->str, ATYHA_CODE_LEN)) return 0;
+    memcpy(out, canon, ATYHA_CODE_LEN + 1);
     return 1;
+}
+
+static int is_string(const nj_value* v, const char* lit)
+{
+    size_t n = strlen(lit);
+    return v && v->type == NJ_STRING && v->len == n && !memcmp(v->str, lit, n);
 }
 
 /* 0 when text is a directory message (spec 11.2), -1 otherwise */
 int nj_dir_parse(const char* text, nj_dmsg* m)
 {
     nj_value* v;
-    const nj_value* f;
-    const char* t;
-    int ok = 0;
+    const nj_value *t, *name, *pw;
+    int vnum, ok = 0;
     memset(m, 0, sizeof *m);
     v = nj_parse(text, strlen(text));
     if (!v || v->type != NJ_OBJECT) goto done;
-    f = nj_get(v, "v");
-    if (!f || f->type != NJ_NUMBER || f->num != 1) goto done;
-    t = nj_get_str(v, "t");
-    if (!t) goto done;
-    if (!strcmp(t, "ls")) {
+    if (!int_in(nj_get(v, "v"), 1, 1, &vnum)) goto done;
+    t = nj_get(v, "t");
+    if (!t || t->type != NJ_STRING) goto done;
+    if (is_string(t, "ls")) {
         m->type = NJ_DM_LS;
-    } else if (!strcmp(t, "gone")) {
+    } else if (is_string(t, "gone")) {
         if (!code_field(v, m->code)) goto done;
         m->type = NJ_DM_GONE;
-    } else if (!strcmp(t, "room")) {
-        const nj_value* name = nj_get(v, "name");
-        const nj_value* pw = nj_get(v, "pw");
-        if (!code_field(v, m->code) || !name || name->type != NJ_STRING) goto done;
-        if (!name_ok(name->str, name->len)) goto done;
+    } else if (is_string(t, "room")) {
+        if (!code_field(v, m->code)) goto done;
+        name = nj_get(v, "name");
+        if (!name || name->type != NJ_STRING || !name_valid(name->str, name->len)) goto done;
         memcpy(m->name, name->str, name->len);
         m->name[name->len] = 0;
         m->name_len = name->len;
-        if (!int_field(v, "max", 1, 255, &m->max)) goto done;
-        if (!int_field(v, "n", 0, m->max, &m->n)) goto done;
+        if (!int_in(nj_get(v, "max"), 1, LISTED_MAX, &m->max)) goto done;
+        if (!int_in(nj_get(v, "n"), 0, m->max, &m->n)) goto done;
+        pw = nj_get(v, "pw");
         if (!pw || (pw->type != NJ_TRUE && pw->type != NJ_FALSE)) goto done;
         m->pw = pw->type == NJ_TRUE;
         m->type = NJ_DM_ROOM;
@@ -157,46 +206,29 @@ static char* gone_text(const char* code)
 
 /* ------------------------------------------------------------- the host */
 
-/* the name as announced: control characters dropped, at most 32 code points */
-static char* clean_name(const char* in)
+/* spec 11.4: the values are checked, never changed; a bad one changes nothing.
+   name NULL or "" is empty. pw and pow are those of the first call (the
+   later calls ignore them, but their pow must still be in range). */
+int nj_listing_configure(nj_listing* L, const char* name, int n, int max, int pw, int pow)
 {
-    nj_buf b = {0};
-    const unsigned char* s = (const unsigned char*)(in ? in : "");
-    int cp = 0;
-    size_t i;
-    for (i = 0; s[i]; i++) {
-        unsigned char c = s[i];
-        if (c < 0x20 || c == 0x7f) continue;
-        if (c == 0xc2 && s[i + 1] >= 0x80 && s[i + 1] <= 0x9f) {
-            i++;
-            continue;
-        }
-        if ((c & 0xc0) != 0x80) {
-            if (cp == NAME_MAX_CP) break;
-            cp++;
-        }
-        if (b.n >= NAME_MAX_BYTES) break;
-        nj_buf_putc(&b, (char)c);
-    }
-    return nj_buf_take(&b);
-}
-
-void nj_listing_configure(nj_listing* L, const char* name, int n, int max, int pw, int pow)
-{
-    char* nm = clean_name(name);
-    if (max < 1) max = 1;
-    if (max > 255) max = 255;
-    if (n < 0) n = 0;
-    if (n > max) n = max;
-    if (pow <= 0) pow = DEFAULT_POW;
-    if (pow > POW_MAX) pow = POW_MAX;
+    const char* nm = name ? name : "";
+    char* copy;
+    if (max < 1 || max > LISTED_MAX) return -1;
+    if (n < 0 || n > max) return -1;
+    if (pow < POW_MIN || pow > POW_MAX) return -1;
+    if (!name_valid(nm, strlen(nm))) return -1;
+    copy = nj_strdup(nm);
+    if (!copy) return -1;
     free(L->name);
-    L->name = nm;
+    L->name = copy;
     L->n = n;
     L->max = max;
-    L->pw = pw ? 1 : 0;
-    L->pow = pow;
-    L->on = 1;
+    if (!L->on) {
+        L->pw = pw ? 1 : 0;
+        L->pow = pow;
+        L->on = 1;
+    }
+    return 0;
 }
 
 static void announce(nj_listing* L, const char* code, int64_t now)
@@ -214,6 +246,21 @@ static void announce(nj_listing* L, const char* code, int64_t now)
         L->ann_pw = L->pw;
     }
     free(text);
+}
+
+/* 11.5 item 3: created_at (seconds) within 60 s of the clock now (ms), both ways */
+static int within_skew(int64_t created_s, int64_t now_ms)
+{
+    int64_t d;
+    if (created_s > SKEW_MAX_S || created_s < -SKEW_MAX_S) return 0;
+    d = created_s * 1000 - now_ms;
+    return d <= SKEW_MS && d >= -SKEW_MS;
+}
+
+/* spec 11.4 item 2: a room sent in the 10 s before counts */
+static int answered_recently(const nj_listing* L, int64_t now)
+{
+    return L->room_sent && now - L->last_room < LS_ANSWER_GAP_MS;
 }
 
 void nj_listing_tick(nj_listing* L, const atyha_transport* tr, const char* app, const char* code, int room_open,
@@ -234,7 +281,10 @@ void nj_listing_tick(nj_listing* L, const atyha_transport* tr, const char* app, 
             L->ready = 1;
         } else if (ev.type == ATYHA_BUS_MESSAGE && ev.text) {
             nj_dmsg m;
-            if (!nj_dir_parse(ev.text, &m) && m.type == NJ_DM_LS && !L->ls_pending) {
+            /* 11.5 item 3 applies to every directory event, ls included */
+            /* the host's clock is the wall clock here (created_at is Unix seconds, section 8) */
+            if (within_skew(ev.created_at, (int64_t)time(NULL) * 1000) && !nj_dir_parse(ev.text, &m) &&
+                m.type == NJ_DM_LS && !L->ls_pending && !answered_recently(L, now)) {
                 L->ls_pending = 1;
                 L->ls_at = now + (int64_t)randombytes_uniform(LS_DELAY_MS + 1);
             }
@@ -248,8 +298,7 @@ void nj_listing_tick(nj_listing* L, const atyha_transport* tr, const char* app, 
 
     if (L->ls_pending && now >= L->ls_at) {
         L->ls_pending = 0;
-        /* a room sent for another reason counts for this window */
-        if (!L->room_sent || now - L->last_room >= LS_ANSWER_GAP_MS) announce(L, code, now);
+        if (!answered_recently(L, now)) announce(L, code, now);
     }
 }
 
@@ -297,18 +346,21 @@ struct atyha_lister {
     int ready;
     int ls_sent;
     int64_t ls_at;
+    int64_t clock; /* the latest time given: time only moves forward */
     int count;
-    lentry e[ENTRIES_MAX];
+    lentry e[ENTRIES_MAX]; /* sorted by code, byte order */
 };
 
 atyha_lister* atyha_lister_open(const char* app, atyha_bus_open_fn open_fn, void* user, int min_pow)
 {
     atyha_lister* l;
     char topic[65];
+    if (min_pow > POW_MAX) return NULL;
     if (!app || !*app || strlen(app) > 64 || !open_fn || atyha_crypto_init()) return NULL;
     l = (atyha_lister*)calloc(1, sizeof *l);
     if (!l) return NULL;
     l->min_pow = min_pow <= 0 ? DEFAULT_MIN_POW : min_pow;
+    l->clock = INT64_MIN;
     atyha_dir_topic(app, topic);
     l->bus = open_fn(user, topic);
     if (!l->bus) {
@@ -324,13 +376,20 @@ static void remove_at(atyha_lister* l, int i)
     l->count--;
 }
 
-static void expire(atyha_lister* l, int64_t now)
+static void expire(atyha_lister* l)
 {
     int i = 0;
     while (i < l->count) {
-        if (now - l->e[i].seen >= LIFETIME_MS) remove_at(l, i);
+        if (l->clock - l->e[i].seen >= LIFETIME_MS) remove_at(l, i);
         else i++;
     }
+}
+
+/* the clock moves to now (never back), then the expired entries go */
+static void clock_at(atyha_lister* l, int64_t now)
+{
+    if (now > l->clock) l->clock = now;
+    expire(l);
 }
 
 static int find_code(const atyha_lister* l, const char* code)
@@ -341,30 +400,34 @@ static int find_code(const atyha_lister* l, const char* code)
     return -1;
 }
 
-static void fill(lentry* x, const nj_dmsg* m, const char* pubkey, int pow, int64_t now)
+static void insert_entry(atyha_lister* l, const nj_dmsg* m, const char* pubkey, int pow, int64_t seen)
 {
+    lentry* x;
+    int p = 0;
+    while (p < l->count && strcmp(l->e[p].code, m->code) < 0) p++;
+    memmove(&l->e[p + 1], &l->e[p], (size_t)(l->count - p) * sizeof l->e[0]);
+    x = &l->e[p];
     memcpy(x->code, m->code, sizeof x->code);
     memcpy(x->name, m->name, m->name_len + 1);
     x->n = m->n;
     x->max = m->max;
     x->pw = m->pw;
     x->pow = pow;
-    x->seen = now;
+    x->seen = seen;
     memcpy(x->pubkey, pubkey, 65);
+    l->count++;
 }
 
-static void lister_message(atyha_lister* l, const atyha_bus_event* ev, int64_t now)
+static void lister_message(atyha_lister* l, const atyha_bus_event* ev)
 {
     uint8_t id[32];
     nj_dmsg m;
     int bits, i, idx, per_key = 0, min_i;
-    int64_t skew;
-    if (!ev->id || !ev->pubkey || strlen(ev->id) != 64 || strlen(ev->pubkey) != 64) return;
+    if (!ev->id || !ev->pubkey || !ev->text || strlen(ev->id) != 64 || strlen(ev->pubkey) != 64) return;
     if (nj_unhex(ev->id, 64, id)) return;
     bits = nj_pow_bits(id);
     if (bits < l->min_pow) return;
-    skew = ev->created_at - (int64_t)time(NULL);
-    if (skew > SKEW_S || skew < -SKEW_S) return;
+    if (!within_skew(ev->created_at, l->clock)) return;
     if (nj_dir_parse(ev->text, &m)) return;
 
     if (m.type == NJ_DM_GONE) {
@@ -377,25 +440,33 @@ static void lister_message(atyha_lister* l, const atyha_bus_event* ev, int64_t n
     idx = find_code(l, m.code);
     if (idx >= 0) {
         /* first seen wins: only the same author replaces its entry */
-        if (!strcmp(l->e[idx].pubkey, ev->pubkey)) fill(&l->e[idx], &m, ev->pubkey, bits, now);
+        lentry* x = &l->e[idx];
+        if (strcmp(x->pubkey, ev->pubkey)) return;
+        x->n = m.n;
+        x->max = m.max;
+        x->pw = m.pw;
+        memcpy(x->name, m.name, m.name_len + 1);
+        x->pow = bits;
+        x->seen = l->clock;
         return;
     }
     for (i = 0; i < l->count; i++)
         if (!strcmp(l->e[i].pubkey, ev->pubkey)) per_key++;
     if (per_key >= PER_KEY_MAX) return;
     if (l->count < ENTRIES_MAX) {
-        fill(&l->e[l->count], &m, ev->pubkey, bits, now);
-        l->count++;
+        insert_entry(l, &m, ev->pubkey, bits, l->clock);
         return;
     }
-    /* full: the entry with the fewest bits makes room, if this one has more */
+    /* full: the weakest entry (fewest bits; among those the oldest) makes room, if this one has more bits */
     min_i = 0;
-    for (i = 1; i < l->count; i++)
-        if (l->e[i].pow < l->e[min_i].pow) min_i = i;
+    for (i = 1; i < l->count; i++) {
+        const lentry* a = &l->e[i];
+        const lentry* w = &l->e[min_i];
+        if (a->pow < w->pow || (a->pow == w->pow && a->seen < w->seen)) min_i = i;
+    }
     if (bits <= l->e[min_i].pow) return;
     remove_at(l, min_i);
-    fill(&l->e[l->count], &m, ev->pubkey, bits, now);
-    l->count++;
+    insert_entry(l, &m, ev->pubkey, bits, l->clock);
 }
 
 void atyha_lister_poll(atyha_lister* l, int64_t now)
@@ -403,25 +474,32 @@ void atyha_lister_poll(atyha_lister* l, int64_t now)
     atyha_bus_event ev;
     int i;
     if (!l) return;
-    expire(l, now);
+    clock_at(l, now);
     if (!l->bus) return;
-    for (i = 0; i < DIR_POLL_MAX && l->bus->poll(l->bus, now, &ev); i++) {
+    for (i = 0; i < DIR_POLL_MAX && l->bus->poll(l->bus, l->clock, &ev); i++) {
         if (ev.type == ATYHA_BUS_READY) l->ready = 1;
-        else if (ev.type == ATYHA_BUS_MESSAGE && ev.text) lister_message(l, &ev, now);
+        else if (ev.type == ATYHA_BUS_MESSAGE && ev.text) lister_message(l, &ev);
     }
-    if (l->ready && (!l->ls_sent || now - l->ls_at >= LS_EVERY_MS)) {
-        l->bus->publish(l->bus, "{\"v\":1,\"t\":\"ls\"}", now);
+    if (l->ready && (!l->ls_sent || l->clock - l->ls_at >= LS_EVERY_MS)) {
+        l->bus->publish(l->bus, "{\"v\":1,\"t\":\"ls\"}", l->clock);
         l->ls_sent = 1;
-        l->ls_at = now;
+        l->ls_at = l->clock;
     }
 }
 
-size_t atyha_lister_count(const atyha_lister* l) { return l ? (size_t)l->count : 0; }
+size_t atyha_lister_count(atyha_lister* l, int64_t now)
+{
+    if (!l) return 0;
+    clock_at(l, now);
+    return (size_t)l->count;
+}
 
-int atyha_lister_get(const atyha_lister* l, size_t index, atyha_room_entry* out)
+int atyha_lister_get(atyha_lister* l, int64_t now, size_t index, atyha_room_entry* out)
 {
     const lentry* x;
-    if (!l || !out || index >= (size_t)l->count) return 0;
+    if (!l || !out) return 0;
+    clock_at(l, now);
+    if (index >= (size_t)l->count) return 0;
     x = &l->e[index];
     memset(out, 0, sizeof *out);
     memcpy(out->code, x->code, sizeof out->code);

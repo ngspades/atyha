@@ -291,10 +291,12 @@ ignore unknown fields. A message that does not satisfy every rule below is ignor
 {"v":1,"t":"ls"}
 ```
 
-- Every field shown is required for its type (`room` without `pw` is not a message). `v` is the number 1.
+- Every field shown is required for its type (`room` without `pw` is not a message). `v` is a JSON number whose value
+  is 1 (spelled like `n` and `max` below: `1.0` counts).
 - `code`: a string in canonical form (section 3: exactly 8 symbols of `A`; no dash, no lower case, no spaces).
 - `name`: a string of at most 32 Unicode code points (not UTF-16 units: an emoji counts as one) with no control
-  character (Unicode category Cc: U+0000 to U+001F and U+007F to U+009F). It may be empty.
+  character (Unicode category Cc: U+0000 to U+001F and U+007F to U+009F). It must be made of Unicode scalar values:
+  a lone surrogate (such as the JSON escape `\ud800` alone) makes the message invalid. It may be empty.
 - `n`, `max`: JSON numbers whose value is an integer, whatever the spelling (`1`, `1.0` and `1e0` are the same
   number; `1.5` is not). `1 <= max <= 255`, `0 <= n <= max`.
 - `pw`: the JSON boolean `true` or `false` (not a number or a string).
@@ -323,7 +325,8 @@ A host lists its room by giving, when it opens (or later, before opening): `name
 `n`; default 1), `max` (required), `pw` (default: whether the room has a password) and `pow` (default 18). A value
 outside the ranges of 11.2 and 11.3 is an error reported to the caller (never clamped or truncated). After opening,
 the host can change `name`, `players` and `max` (`setListing`), which publishes a `room` at once; `pw` and `pow`
-stay as they were.
+are fixed when the listing starts and a later call cannot change them (an API whose call carries them ignores them;
+they are still range-checked). `pow` 0 is not a value: it is an error like any other out of range.
 
 1. When the room is open (section 7.2, step 1), subscribe to the directory and publish a `room`; publish it again
    every 30 s, and whenever `setListing` changes something.
@@ -335,16 +338,18 @@ stay as they were.
 
 1. Subscribe to the directory with `since` of 60 s ago. Once subscribed on one relay, publish an `ls`, and again
    every 20 s while listing.
-2. An entry is `{code, name, players, max, password, pow, seen, pubkey}`; `seen` is the local time at which the
-   last accepted `room` for the code was received. An entry **expires** when `now - seen >= 75 s`: it is checked
+2. An entry is `{code, name, players, max, password, pow, seen, pubkey}`; `seen` is the local time (milliseconds) at
+   which the last accepted `room` for the code was received. The lister's clock is the wall clock (Unix time) used
+   both for `seen` and for the 60 s rule below. An entry **expires** when `now - seen >= 75 s`: it is checked
    before every operation below and every time the list is read. Time moves only forward.
-3. A `room` is accepted only if it satisfies 11.2, its `id` has at least `minPow` bits (11.3) and its `created_at`
-   is within 60 s of the lister's clock (a difference of exactly 60 s is accepted, 61 s is not). Then, in order:
+3. Every directory event (`room`, `gone` and `ls`) is ignored unless its `created_at` is within 60 s of the lister's
+   clock (a difference of exactly 60 s is accepted, 61 s is not). A `room` is accepted only if it also satisfies 11.2
+   and its `id` has at least `minPow` bits (11.3). Then, in order:
    1. If an unexpired entry for `code` exists: when its `pubkey` differs from the event's, ignore the event
       (first seen wins); otherwise replace `name`, `players`, `max`, `password`, `pow` and `seen`.
    2. Otherwise (a new code): if the event's `pubkey` already holds 4 entries, ignore the event.
    3. Otherwise, if the list holds 256 entries, find the entry with the fewest `pow` bits (among equals, the one
-      with the smallest `seen`, the oldest): the new entry replaces it only if its `pow` is strictly greater;
+      with the smallest `seen`, the oldest; among those still equal, the smallest `code` in byte order): the new entry replaces it only if its `pow` is strictly greater;
       otherwise ignore the event.
    4. Otherwise add the entry.
 4. A `gone` (with its proof of work, 11.3) removes the entry for its `code` only when the event's `pubkey` is the

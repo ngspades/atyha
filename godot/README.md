@@ -111,9 +111,9 @@ j.join("my-game", "HK4M-7TRW", "password or empty", {"player": "p1"})   # timeou
   (reason = the host's text), `no_answer`, `cancelled`.
 - Both classes also emit `log_line(text)` (relay connections, attempts).
 - `AtyhaHost`: `open(...)`, `poll()`, `answer(attempt, sdp) -> bool`, `reject(attempt, reason) -> bool`,
-  `set_listing(...)`, `close()`, `is_open()`, `get_code()` (canonical), `get_display_code()`.
+  `set_listing(...) -> Error`, `close()`, `is_open()`, `get_code()` (canonical), `get_display_code()`.
 - `AtyhaJoiner`: `join(...)`, `poll()`, `set_offer(sdp) -> bool`, `cancel()`, `is_done()`, `close()`.
-- `AtyhaLister`: `open(app, min_pow = 0)`, `poll()`, `rooms() -> Array`, `close()`.
+- `AtyhaLister`: `open(app, min_pow = 16) -> Error`, `poll()`, `rooms() -> Array`, `close()`.
 
 ## Directory
 
@@ -124,7 +124,7 @@ and the password still decides who gets in.
 ```gdscript
 # lister: see the open rooms of an app
 var lister := AtyhaLister.new()
-lister.open("my-game")              # min_pow: 0 -> 16 bits of proof of work
+lister.open("my-game")              # min_pow: 16 bits of proof of work by default
 # every frame: lister.poll()
 for r in lister.rooms():           # {code, name, players, max, password, pow, seen_ms}
     print(Atyha.display_code(r.code), " ", r.name, " ", r.players, "/", r.max)
@@ -134,13 +134,21 @@ for r in lister.rooms():           # {code, name, players, max, password, pow, s
 # host: list the room (after open(), and again whenever players, name or password change)
 var host := AtyhaHost.new()
 host.open("my-game", "", "", ice_servers, {"name": "srv"})
-host.opened.connect(func(): host.set_listing("Sala do Gustavo", 1, 4, false))  # pow: 0 -> 18 bits
+host.opened.connect(func(): host.set_listing("Sala do Gustavo", 1, 4, false))  # pow: 18 bits by default
 # every frame: host.poll()
 ```
 
-- `set_listing(name, players, max, password, pow = 0)`: `name` is at most 32 code points, `players`
-  is 0 to `max`, `max` is 1 to 255. The host re-publishes the listing every 30 s by itself and
-  sends a `gone` when the room closes. Calling it again updates the listing at once.
+- `set_listing(name, players, max, password, pow = 18) -> Error`: `name` is at most 32 code points
+  without control characters (`""` for none), `max` is required and is 1 to 255, `players` is 0 to
+  `max`, `password` says whether the room has one, and `pow` is 1 to 40 bits (default 18).
+  Returns `OK`; `ERR_INVALID_PARAMETER` when a value is out of range; `ERR_UNCONFIGURED` when the
+  host is not open (call `set_listing` after `opened`). The host re-publishes the listing every 30 s
+  by itself and sends a `gone` when the room closes. Calling it again updates the listing at once;
+  a later call may change only the name, players and max, so pass the same `password` and `pow` again.
+- `AtyhaLister.open(app, min_pow = 16) -> Error`: `app` is 1 to 64 bytes; `min_pow` is the proof of
+  work a listing needs, 1 to 40 bits (default 16). Returns `OK`, `ERR_INVALID_PARAMETER` when
+  `min_pow` is outside 1..40, and `ERR_CANT_CREATE` when the lister could not open (also a bad `app` or
+  no libcurl WebSocket backend). `rooms()` is sorted by code, ascending.
 - `rooms()` returns the current entries (an entry expires 75 s after its last update). A listing is a
   hint: the room may be gone or full, and the join reports that as `no_room` or `rejected`.
 - Example: `godot --headless --audio-driver Dummy --path example -- list --seconds 10` prints the rooms

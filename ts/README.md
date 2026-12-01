@@ -95,12 +95,13 @@ list.rooms();   // [{ code, name, players, max, password, pow, seen }]
 list.close();
 ```
 
-`listed` takes `name` (at most 32 code points, no control characters), `max` (1 to 255, default 2), `players` (the
-host included, default 1), `password` (default: whether a password was given), `pow` (bits of proof of work, default
-18) and `dirBus`. The host says `gone` when it closes. Each `room` and `gone` carries NIP-13 proof of work: a lister
+`listed` takes `name` (at most 32 code points, no control characters, default ""), `max` (1 to 255, required), `players`
+(the host included, default 1), `password` (default: whether a password was given), `pow` (bits of proof of work, 1 to
+40, default 18) and `dirBus`. A value out of range throws; nothing is clamped. `setListing` changes only `name`,
+`players` and `max`. The host says `gone` when it closes. Each `room` and `gone` carries NIP-13 proof of work: a lister
 ignores those below `listRooms({ minPow })` (default 16 bits), which makes spam cost work. Mining runs in slices, so
 it does not block the page. `listRooms` drops an entry 75 s after its last announcement, and keeps the first
-publisher of a code (a later one cannot take over the entry).
+publisher of a code (a later one cannot take over the entry). `minPow` must be 1 to 40.
 
 `dirTopicOf(app)`, `parseDirMessage`, `nostrDirBus({ relays?, WebSocket? })` and `memoryDirHub()` (tests) are the
 lower layer, as the room's bus is for the exchange.

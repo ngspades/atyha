@@ -309,24 +309,31 @@ typedef struct atyha_lister atyha_lister;
 /* A lister of the directory of app: subscribes through open (the same
    kind of function as the sessions' bus_open) on the directory topic and
    keeps the rooms it hears. NULL on a bad app, or when open fails.
-   min_pow <= 0: 16 bits (spec 11.3). Destroy with atyha_lister_close. */
+   min_pow <= 0: 16 bits; min_pow > 40: NULL (spec 11.3). Destroy with
+   atyha_lister_close. */
 atyha_lister* atyha_lister_open(const char* app, atyha_bus_open_fn open, void* user, int min_pow);
 /* hears what came, expires the entries (75 s after their last room), sends
-   ls when subscribed and every 20 s. now_ms: the program's clock. */
+   ls when subscribed and every 20 s. now_ms: the lister's clock, in ms since
+   the Unix epoch (the wall clock): created_at of a directory event must be
+   within 60 s of it (11.5). Not atyha_now_ms(), which is monotonic. */
 void atyha_lister_poll(atyha_lister* l, int64_t now_ms);
-size_t atyha_lister_count(const atyha_lister* l);
-/* the entry at index (0 up to count); 1 ok, 0 out of range */
-int atyha_lister_get(const atyha_lister* l, size_t index, atyha_room_entry* out);
+/* the list as it is at now_ms (expired entries are dropped first; the clock
+   never goes back): the number of entries, and the entry at index (sorted
+   by code, 0 up to count); get returns 1 ok, 0 out of range */
+size_t atyha_lister_count(atyha_lister* l, int64_t now_ms);
+int atyha_lister_get(atyha_lister* l, int64_t now_ms, size_t index, atyha_room_entry* out);
 void atyha_lister_close(atyha_lister* l);
 
-/* Lists the host's room in the directory of its app from now on (until
-   atyha_host_destroy, which publishes its gone). Works before or after the
-   room opens; announced on the next poll once the directory is subscribed
-   (every 30 s, and when name, n, max or pw change). name: NULL or ""
-   for none; n is clamped to 0..max, max to 1..255, and name to 32
-   code points without control characters. pw: nonzero when the room has a
-   password. pow <= 0: 18 bits. Call again to change the values. */
-void atyha_host_set_listing(atyha_host* h, const char* name, int n, int max, int pw, int pow);
+/* Lists the host's room in the directory of its app (until atyha_host_destroy,
+   which publishes its gone). Works before or after the room opens; announced
+   on the next poll once the directory is subscribed (every 30 s, and when name,
+   n or max change). name: NULL or "" for none, else UTF-8 of at most 32 code
+   points with no control character. max: 1..255 (required). n: 0..max.
+   pw: nonzero when the room has a password, and pow: the proof of work in
+   bits, 1..40 (18 is the usual), are those of the first call; later calls
+   ignore them (they are still range checked). Returns 0 when set, and -1
+   when a value is out of range or invalid: nothing changes then. */
+int atyha_host_set_listing(atyha_host* h, const char* name, int n, int max, int pw, int pow);
 
 /* the leading zero bits of a directory event id (64 hex characters); -1
    when id_hex is not 64 hex characters */
