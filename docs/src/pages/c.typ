@@ -191,6 +191,44 @@ member of your own struct.
 generator, shares, `scalar_mult_vfy`, ISK, the HKDF keys, seal/open and base64url,
 as the vectors name them.
 
+= Directory: listing open rooms <c:directory>
+
+A host may list its room in the directory of its app (spec section 11), so that
+people can see the open rooms without a code. Listing makes the code public (a
+password room is listed too, with `pw`); a room that is not listed is unchanged.
+
+```c
+/* the host: listed while the room is open; gone is published on destroy */
+if (atyha_host_set_listing(host, "Sala do Gustavo", 1, 4, /* pw */ 0, /* pow bits */ 18) != 0) { /* out of range */ }
+/* name: UTF-8, at most 32 code points; n: players now (0..max); max: 1..255; pw and pow: of the first call */
+atyha_host_set_listing(host, "Sala do Gustavo", 2, 4, 0, 18);   /* a change is sent at the next poll */
+
+/* a lister: any program, any time. Its bus opener is the Nostr bus of the topic it is given: */
+static atyha_bus* open_nostr(void* user, const char* topic)
+{
+    return atyha_nostr_bus_open((const atyha_nostr_config*)user, topic);
+}
+atyha_nostr_config nc = {0};
+nc.ws = ws;                                 /* the WebSocket backend, as for the transport */
+atyha_lister* lister = atyha_lister_open("ngspades", open_nostr, &nc, 0);   /* 0: 16 bits */
+for (;;) {                                  /* every tick; wall_ms: Unix time in ms (see below) */
+    atyha_lister_poll(lister, wall_ms);
+    for (size_t i = 0; i < atyha_lister_count(lister, wall_ms); i++) {
+        atyha_room_entry e;
+        if (atyha_lister_get(lister, wall_ms, i, &e)) { /* e.code, e.name, e.n, e.max, e.pw: join by e.code */ }
+    }
+}
+atyha_lister_close(lister);
+```
+
+`atyha_lister_open` takes an `atyha_bus_open_fn` (the one of `atyha_memory_bus_open` in
+tests, or a function over `atyha_nostr_bus_open` as above).
+Proof of work (NIP-13) is mined by the host (1..40 bits; 18 is the usual) and counted by the
+lister (minimum 1..40 bits; `0` for 16), in small slices of the polls so the frame is
+not blocked. Entries expire 75 s after their last room; a listing is only a hint, so
+joining goes through the normal exchange. `atyha_pow_bits()` and `atyha_dir_topic()`
+expose the two pieces for tests.
+
 = Example: echo <c:example-echo>
 
 ```sh

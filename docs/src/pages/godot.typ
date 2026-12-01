@@ -120,6 +120,48 @@ j.join("my-game", "HK4M-7TRW", "password or empty", {"player": "p1"})   # timeou
 One libcurl WebSocket backend is shared by every live host and joiner of the process; it is
 created by the first and freed with the last.
 
+= Directory: listing open rooms <godot:directory>
+
+A host can list its room so that people see the rooms of an app without knowing a code
+(spec section 11). Listing is opt-in and makes the code public: a password room is listed too,
+and the password still decides who gets in.
+
+```gdscript
+# lister: see the open rooms of an app
+var lister := AtyhaLister.new()
+lister.open("my-game")              # min_pow: 16 bits of proof of work by default
+# every frame: lister.poll()
+for r in lister.rooms():           # {code, name, players, max, password, pow, seen_ms}
+    print(Atyha.display_code(r.code), " ", r.name, " ", r.players, "/", r.max)
+# join one like any other code: joiner.join("my-game", r.code, password, {"player": "p1"})
+# lister.close() when done
+
+# host: list the room (after open(), and again whenever players, name or password change)
+var host := AtyhaHost.new()
+host.open("my-game", "", "", ice_servers, {"name": "srv"})
+host.opened.connect(func(): host.set_listing("Sala do Gustavo", 1, 4, false))  # pow: 18 bits by default
+# every frame: host.poll()
+```
+
+- `set_listing(name, players, max, password, pow = 18) -> Error`: `name` is at most 32 code points
+  without control characters (`""` for none), `max` is required and is 1 to 255, `players` is 0 to
+  `max`, `password` says whether the room has one, and `pow` is 1 to 40 bits (default 18).
+  Returns `OK`; `ERR_INVALID_PARAMETER` when a value is out of range; `ERR_UNCONFIGURED` when the
+  host is not open (call `set_listing` after `opened`). The host re-publishes the listing every 30 s
+  by itself and sends a `gone` when the room closes. Calling it again updates the listing at once;
+  a later call may change only the name, players and max, so pass the same `password` and `pow` again.
+- `AtyhaLister.open(app, min_pow = 16) -> Error`: `app` is 1 to 64 bytes; `min_pow` is the proof of
+  work a listing needs, 1 to 40 bits (default 16). Returns `OK`, `ERR_INVALID_PARAMETER` when
+  `min_pow` is outside 1..40, and `ERR_CANT_CREATE` when the lister could not open (also a bad `app` or
+  no libcurl WebSocket backend). `rooms()` is sorted by code, ascending.
+- `rooms()` returns the current entries (an entry expires 75 s after its last update). A listing is a
+  hint: the room may be gone or full, and the join reports that as `no_room` or `rejected`.
+- Example: `godot --headless --audio-driver Dummy --path example -- list --seconds 10` prints the rooms
+  it sees; `-- host --list "Sala" --max 4` lists the room while it is open.
+
+One libcurl WebSocket backend is shared by every live host and joiner of the process; it is
+created by the first and freed with the last.
+
 = Peers: `addons/atyha/atyha_peers.gd` <godot:peers-addons-atyha-atyha-peers-gd>
 
 A Node that runs both layers and hands over open channels:

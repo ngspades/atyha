@@ -63,6 +63,30 @@ system's secure generator. Guessing an open room's code is not practical;
 learning it from the relays is (see above), which is why a room that matters
 has a password.
 
+= The directory <security:directory>
+
+A room is listed only when its host asks for it (#xref("protocol", anchor: "11-directory")[section 11]). Listing
+publishes the code, the name, the player count and whether there is a password, to everyone who reads the
+application's directory: a listed room is open to anyone who can pass its password check, and a room without a
+password to anyone. The directory is not a place for rooms that should stay private.
+
+The directory is public and anyone can publish to it, so it can be filled with fake rooms. Atyha makes that cost
+work instead of pretending to prevent it:
+
+- Each `room` and `gone` carries a *proof of work* (NIP-13). A host mines 18 bits by default (a second or two on a
+  phone, in small slices so a game keeps drawing); a lister ignores anything under 16 bits, or under the minimum it
+  chose.
+- Entries expire 75 s after the last announcement, so a fake room vanishes unless it keeps paying.
+- A lister keeps at most 256 entries and at most 4 per public key. When the list is full, a new entry replaces the
+  weakest only if it carries more proof of work.
+- The first key to list a code owns the entry: only that key can update or remove it. Someone who copies a fresh
+  listing quickly can still win that race and show a different name or count for the code; the join, which the PAKE
+  authenticates, is not affected.
+- Receivers check the event id and the Schnorr signature, so the key means something.
+
+A listing is a hint: the room may be full or gone by the time someone joins, and a failed join (`no_room`,
+`rejected`) is normal.
+
 = Relays <security:relays>
 
 A relay can refuse to carry a room, delay its messages or drop them: that
