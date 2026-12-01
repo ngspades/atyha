@@ -68,6 +68,42 @@ reason in `message`), `no_answer`, `cancelled` (pass an `AbortSignal` as `signal
 - `hostPeers`, `joinPeer`: the same with the DataChannel profile.
 - Transports: `nostrBus({ relays?, WebSocket? })` (the default), `memoryHub()` for tests, `DEFAULT_RELAYS`.
 - `topicOf(app, code)`, `PROTOCOL`, `KIND`.
+- Directory: `listed` on `Host` (see above), `host.setListing(partial)`, `listRooms({ app, minPow?, bus?, relays?,
+  WebSocket?, onChange?, log? })` returning `{ rooms(), close() }`, `dirTopicOf(app)`, `nostrDirBus`, `memoryDirHub`,
+  `eventId`, `leadingZeroBits`, `mine`, `mineSync`, `HOST_POW` (18), `LISTER_MIN_POW` (16).
+
+## Directory: listing open rooms (version 0.2)
+
+A host can list its room in a directory of its app (spec section 11), so that people see the open rooms without
+knowing a code. Listing makes the code public: anyone can join a listed room (a password room is listed with
+`password: true`, and the password still decides who gets in). It is opt-in; a room that is not listed works as before.
+
+```ts
+import { Host, listRooms } from 'atyha';
+
+const host = new Host({
+  app: 'my-game',
+  password: 'pw',                       // listed as password: true
+  listed: { name: 'Sala do Gustavo', max: 4, players: 1 }, // listed once the room is open
+  onOffer: async ({ sdp }) => ({ sdp: await makeAnswer(sdp) }),
+});
+host.setListing({ players: 2 });        // sent at once: the listing follows the room
+
+const list = listRooms({ app: 'my-game', onChange: (rooms) => show(rooms) });
+list.rooms();   // [{ code, name, players, max, password, pow, seen }]
+// a joiner takes the code of an entry and joins as usual
+list.close();
+```
+
+`listed` takes `name` (at most 32 code points, no control characters), `max` (1 to 255, default 2), `players` (the
+host included, default 1), `password` (default: whether a password was given), `pow` (bits of proof of work, default
+18) and `dirBus`. The host says `gone` when it closes. Each `room` and `gone` carries NIP-13 proof of work: a lister
+ignores those below `listRooms({ minPow })` (default 16 bits), which makes spam cost work. Mining runs in slices, so
+it does not block the page. `listRooms` drops an entry 75 s after its last announcement, and keeps the first
+publisher of a code (a later one cannot take over the entry).
+
+`dirTopicOf(app)`, `parseDirMessage`, `nostrDirBus({ relays?, WebSocket? })` and `memoryDirHub()` (tests) are the
+lower layer, as the room's bus is for the exchange.
 
 ## Browser bundle
 

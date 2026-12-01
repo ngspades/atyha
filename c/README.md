@@ -22,6 +22,7 @@ answer. Your program makes the peer connection with its own WebRTC stack
 | --- | --- | --- |
 | codes, topic, CPace, keys, sealing (`atyha_crypto.h`) | `src/crypto.c`, `src/util.c` | none |
 | messages, host and joiner state machines, in-memory bus | `src/message.c`, `src/session.c`, `src/membus.c` | none (through an `atyha_bus`) |
+| directory: listing (host), lister, proof of work | `src/directory.c`, `src/pow.c` | none (through an `atyha_bus`) |
 | Nostr relay pool: NIP-01 events, BIP-340 signing, REQ/EVENT/CLOSE/EOSE/OK/CLOSED, retirement and backoff | `src/nostr.c` | none (through an `atyha_ws_backend`) |
 | WebSocket backends | `src/ws_curl.c` (target `atyha_curl`), `src/ws_libdatachannel.c` (target `atyha_libdatachannel`), `src/ws_emscripten.c` (in `atyha` under Emscripten), or your own | yes |
 
@@ -187,6 +188,44 @@ member of your own struct.
 `atyha_crypto.h` exposes lv_cat, PRS, CI, the CPace generator string and
 generator, shares, `scalar_mult_vfy`, ISK, the HKDF keys, seal/open and base64url,
 as the vectors name them.
+
+## Directory
+
+A host may list its room in the directory of its app (spec section 11), so that
+people can see the open rooms without a code. Listing makes the code public (a
+password room is listed too, with `pw`); a room that is not listed is unchanged.
+
+```c
+/* the host: listed while the room is open; gone is published on destroy */
+atyha_host_set_listing(host, "Sala do Gustavo", 1, 4, /* pw */ 0, /* pow */ 0);
+/* name: UTF-8, at most 32 code points; n: players now; max: 1..255 */
+atyha_host_set_listing(host, "Sala do Gustavo", 2, 4, 0, 0);   /* a change is sent at the next poll */
+
+/* a lister: any program, any time. Its bus opener is the Nostr bus of the topic it is given: */
+static atyha_bus* open_nostr(void* user, const char* topic)
+{
+    return atyha_nostr_bus_open((const atyha_nostr_config*)user, topic);
+}
+atyha_nostr_config nc = {0};
+nc.ws = ws;                                 /* the WebSocket backend, as for the transport */
+atyha_lister* lister = atyha_lister_open("ngspades", open_nostr, &nc, 0);   /* 0: 16 bits */
+for (;;) {                                  /* every tick */
+    atyha_lister_poll(lister, now_ms);
+    for (size_t i = 0; i < atyha_lister_count(lister); i++) {
+        atyha_room_entry e;
+        if (atyha_lister_get(lister, i, &e)) { /* e.code, e.name, e.n, e.max, e.pw: join by e.code */ }
+    }
+}
+atyha_lister_close(lister);
+```
+
+`atyha_lister_open` takes an `atyha_bus_open_fn` (the one of `atyha_memory_bus_open` in
+tests, or a function over `atyha_nostr_bus_open` as above).
+Proof of work (NIP-13) is mined by the host (default 18 bits) and counted by the
+lister (minimum 16 bits, `0` for that), in small slices of the polls so the frame is
+not blocked. Entries expire 75 s after their last room; a listing is only a hint, so
+joining goes through the normal exchange. `atyha_pow_bits()` and `atyha_dir_topic()`
+expose the two pieces for tests.
 
 ## Example: echo
 

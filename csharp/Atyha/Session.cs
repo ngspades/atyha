@@ -113,6 +113,8 @@ namespace Atyha
         public Action<string> Log;
         /// <summary>AtyhaLoop.Default when null</summary>
         public AtyhaLoop Loop;
+        /// <summary>list the room in the directory (spec 11); null: not listed</summary>
+        public ListingOptions Listed;
     }
 
     public sealed class Host : IDisposable
@@ -128,13 +130,17 @@ namespace Atyha
         }
 
         readonly HostOptions options;
-        readonly string password;
         readonly string id = B64u.Encode(SecureRandom.Bytes(16));
         readonly AtyhaLoop loop;
         readonly IBus bus;
         readonly Dictionary<string, Attempt> attempts = new Dictionary<string, Attempt>();
         readonly List<long> hellos = new List<long>();
         readonly LoopTimer sweeper;
+        readonly string password;
+        Announcer announcer;
+        string listName;
+        int listPlayers;
+        int listMax;
         volatile bool opened;
         volatile bool closed;
 
@@ -157,6 +163,14 @@ namespace Atyha
             Code = options.Code == null ? RoomCode.Generate() : RoomCode.Parse(options.Code);
             if (Code == null) throw new ArgumentException("atyha: not a room code");
             password = options.Password ?? "";
+            if (options.Listed != null)
+            {
+                var l = options.Listed;
+                Directory.CheckListing(l.Name, l.Players, l.Max, l.Pow);
+                listName = l.Name ?? "";
+                listPlayers = l.Players;
+                listMax = l.Max;
+            }
             loop = options.Loop ?? AtyhaLoop.Default;
             var factory = options.Bus ?? Nostr.Bus();
             bus = factory(Protocol.Topic(options.App, Code), new BusHandlers
@@ -166,6 +180,12 @@ namespace Atyha
                 {
                     if (opened || closed) return;
                     opened = true;
+                    if (options.Listed != null)
+                    {
+                        announcer = new Announcer(loop, options.App, Code, options.Listed.DirBus ?? Nostr.DirBus(), options.Listed.Pow,
+                            options.Listed.Password ?? (password.Length > 0), listName, listPlayers, listMax, options.Log);
+                        announcer.Start();
+                    }
                     options.OnOpen?.Invoke();
                 },
                 Log = (relay, what) => options.Log?.Invoke(relay + ": " + what),
@@ -179,11 +199,32 @@ namespace Atyha
             });
         }
 
-        /// <summary>ends the room (closes the subscription). Safe from any thread.</summary>
+        /// <summary>
+        /// Changes what the directory shows for this room (HostOptions.Listed): the name, the players, the max.
+        /// Announces at once when a value changed. Throws InvalidOperationException when the room is not listed.
+        /// Safe from any thread.
+        /// </summary>
+        public void SetListing(string name, int players, int max)
+        {
+            if (options.Listed == null) throw new InvalidOperationException("atyha: the room is not listed");
+            name = name ?? "";
+            Directory.CheckListing(name, players, max, options.Listed.Pow);
+            loop.Post(() =>
+            {
+                if (closed) return;
+                listName = name;
+                listPlayers = players;
+                listMax = max;
+                announcer?.SetState(name, players, max);
+            });
+        }
+
+        /// <summary>ends the room (closes the subscription; a listed room says gone first). Safe from any thread.</summary>
         public void Close()
         {
             closed = true;
             sweeper.Cancel();
+            loop.Post(() => announcer?.Close());
             bus.Close();
         }
 

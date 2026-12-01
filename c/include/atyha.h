@@ -83,15 +83,31 @@ typedef enum atyha_bus_event_type {
 typedef struct atyha_bus_event {
     atyha_bus_event_type type;
     const char* text; /* valid until the next poll of the bus */
+    /* for a MESSAGE, when the bus knows them (section 11 needs them):
+       the event's id (64 hex characters), its author's pubkey (64 hex) and
+       its created_at (seconds). NULL and 0 otherwise. Valid until the next
+       poll of the bus. */
+    const char* id;
+    const char* pubkey;
+    int64_t created_at;
 } atyha_bus_event;
 
 typedef struct atyha_bus atyha_bus;
 struct atyha_bus {
     void (*publish)(atyha_bus* bus, const char* message, int64_t now_ms);
-    /* 1 and *ev filled when something happened, 0 otherwise */
+    /* 1 and *ev filled when something happened, 0 otherwise. Also drives the
+       work of publish_pow (mining) a bounded amount per call. */
     int (*poll)(atyha_bus* bus, int64_t now_ms, atyha_bus_event* ev);
-    /* unsubscribes and frees */
+    /* unsubscribes and frees (pending publish_pow work is dropped) */
     void (*destroy)(atyha_bus* bus);
+    /* optional (NULL when the bus cannot): publishes message with a proof of
+       work of pow_bits leading zero bits (NIP-13, section 11.3). The work is
+       done in the bus's polls, a bounded amount at a time, then the event is
+       sent. 0 queued, -1 refused. */
+    int (*publish_pow)(atyha_bus* bus, const char* message, int pow_bits, int64_t now_ms);
+    /* optional (NULL when the bus cannot): 1 while publish_pow work is not
+       yet sent */
+    int (*pow_pending)(const atyha_bus* bus);
 };
 
 /* opens a bus for one topic; the sessions call it once */
@@ -274,6 +290,49 @@ void atyha_joiner_cancel(atyha_joiner* joiner);
 /* 1 once ANSWER or ERROR was reported */
 int atyha_joiner_done(const atyha_joiner* joiner);
 void atyha_joiner_destroy(atyha_joiner* joiner);
+
+/* ------------------------------------------------- directory (spec 11) */
+
+/* a listed room, as the lister shows it. name is UTF-8, NUL-terminated. */
+typedef struct atyha_room_entry {
+    char code[ATYHA_CODE_LEN + 1]; /* canonical */
+    char name[129];
+    int n;
+    int max;
+    int pw;          /* 1 when the room has a password */
+    int pow;         /* the leading zero bits of the room's event id */
+    int64_t seen_ms; /* the lister's clock (as passed to the poll) of its last room */
+} atyha_room_entry;
+
+typedef struct atyha_lister atyha_lister;
+
+/* A lister of the directory of app: subscribes through open (the same
+   kind of function as the sessions' bus_open) on the directory topic and
+   keeps the rooms it hears. NULL on a bad app, or when open fails.
+   min_pow <= 0: 16 bits (spec 11.3). Destroy with atyha_lister_close. */
+atyha_lister* atyha_lister_open(const char* app, atyha_bus_open_fn open, void* user, int min_pow);
+/* hears what came, expires the entries (75 s after their last room), sends
+   ls when subscribed and every 20 s. now_ms: the program's clock. */
+void atyha_lister_poll(atyha_lister* l, int64_t now_ms);
+size_t atyha_lister_count(const atyha_lister* l);
+/* the entry at index (0 up to count); 1 ok, 0 out of range */
+int atyha_lister_get(const atyha_lister* l, size_t index, atyha_room_entry* out);
+void atyha_lister_close(atyha_lister* l);
+
+/* Lists the host's room in the directory of its app from now on (until
+   atyha_host_destroy, which publishes its gone). Works before or after the
+   room opens; announced on the next poll once the directory is subscribed
+   (every 30 s, and when name, n, max or pw change). name: NULL or ""
+   for none; n is clamped to 0..max, max to 1..255, and name to 32
+   code points without control characters. pw: nonzero when the room has a
+   password. pow <= 0: 18 bits. Call again to change the values. */
+void atyha_host_set_listing(atyha_host* h, const char* name, int n, int max, int pw, int pow);
+
+/* the leading zero bits of a directory event id (64 hex characters); -1
+   when id_hex is not 64 hex characters */
+int atyha_pow_bits(const char* id_hex);
+/* the directory topic of app, 64 lowercase hex characters (spec 11.1) */
+void atyha_dir_topic(const char* app, char out[65]);
 
 #ifdef __cplusplus
 }

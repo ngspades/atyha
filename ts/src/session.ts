@@ -5,7 +5,8 @@
 import { randomBytes } from '@noble/hashes/utils.js';
 import { generateCode, parseCode } from './code.ts';
 import { b64u, hostRespond, joinerFinish, joinerStart, open, seal, topicOf, unb64u, type Keys, type Message } from './protocol.ts';
-import { nostrBus, type BusFactory } from './nostr.ts';
+import { nostrBus, nostrDirBus, type BusFactory } from './nostr.ts';
+import { checkListing, DirAnnouncer, HOST_POW, type Listed, type ListingState } from './directory.ts';
 
 export interface IceServer {
   urls: string | string[];
@@ -44,8 +45,13 @@ export interface HostOptions {
   /** hellos answered per minute (spec 7.4) */
   helloBudget?: number;
   bus?: BusFactory;
+  /** list the room in the directory of the app (spec 11): it is listed once the room is open */
+  listed?: Listed;
   log?(line: string): void;
 }
+
+/** the part of a listing a host may change while it is open */
+export type ListingChange = Partial<Pick<ListingState, 'name' | 'max' | 'players' | 'password'>>;
 
 interface Attempt {
   joiner: string;
@@ -71,6 +77,8 @@ export class Host {
   private sweeper;
   private opened = false;
   private options: HostOptions;
+  private announcer?: DirAnnouncer;
+  private listing?: ListingState;
 
   constructor(options: HostOptions) {
     this.options = options;
@@ -79,6 +87,26 @@ export class Host {
     if (!code) throw new Error('atyha: not a room code');
     this.code = code;
     this.password = options.password ?? '';
+    if (options.listed) {
+      const l = options.listed;
+      const listing: ListingState = {
+        name: l.name ?? '',
+        max: l.max ?? 2,
+        players: l.players ?? 1,
+        password: l.password ?? this.password !== '',
+        pow: l.pow ?? HOST_POW,
+      };
+      checkListing(listing);
+      this.listing = listing;
+      this.announcer = new DirAnnouncer({
+        app: options.app,
+        code,
+        bus: l.dirBus ?? nostrDirBus(),
+        pow: listing.pow,
+        state: () => this.listing!,
+        log: (line) => options.log?.(line),
+      });
+    }
     const factory = options.bus ?? nostrBus();
     this.bus = factory(topicOf(options.app, code), {
       message: (m) => this.onMessage(m),
@@ -86,6 +114,7 @@ export class Host {
         if (!this.opened) {
           this.opened = true;
           options.onOpen?.();
+          this.announcer?.start();
         }
       },
       log: (relay, what) => options.log?.(`${relay}: ${what}`),
@@ -100,8 +129,21 @@ export class Host {
     return this.opened;
   }
 
+  /**
+   * Changes what the directory shows (players, name, max, password). Throws when the host is not listed or the
+   * new listing is out of range. Takes effect at once when the room is open.
+   */
+  setListing(change: ListingChange) {
+    if (!this.announcer || !this.listing) throw new Error('atyha: this host is not listed (pass listed)');
+    const next = { ...this.listing, ...change };
+    checkListing(next);
+    this.listing = next;
+    this.announcer.changed();
+  }
+
   close() {
     clearInterval(this.sweeper);
+    this.announcer?.close();
     this.bus.close();
   }
 

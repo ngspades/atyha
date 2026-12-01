@@ -13,6 +13,9 @@
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 
+#include <string>
+#include <vector>
+
 extern "C" {
 #include "atyha.h"
 }
@@ -52,6 +55,7 @@ public:
 	void poll();
 	bool answer(const String &p_attempt, const String &p_sdp);
 	bool reject(const String &p_attempt, const String &p_reason);
+	void set_listing(const String &p_name, int p_players, int p_max, bool p_password, int p_pow = 0);
 	void close();
 	bool is_open() const;
 	String get_code() const;
@@ -77,6 +81,34 @@ public:
 	bool set_offer(const String &p_sdp);
 	void cancel();
 	bool is_done() const;
+	void close();
+};
+
+// Lists the open rooms of an app (spec section 11, the directory). Call poll()
+// every frame; rooms() gives the current list.
+class AtyhaLister : public RefCounted {
+	GDCLASS(AtyhaLister, RefCounted)
+
+	atyha_lister *lister = nullptr;
+	atyha_ws_backend *ws = nullptr;
+	PackedStringArray relays;
+	// what the bus open callback needs; the lister keeps it until close()
+	std::string app;
+	std::vector<std::string> relay_strings;
+	std::vector<const char *> relay_ptrs;
+
+	static atyha_bus *bus_open(void *p_user, const char *p_topic);
+
+protected:
+	static void _bind_methods();
+
+public:
+	~AtyhaLister();
+	void set_relays(const PackedStringArray &p_relays);
+	PackedStringArray get_relays() const;
+	Error open(const String &p_app, int p_min_pow = 0);
+	void poll();
+	Array rooms() const;
 	void close();
 };
 

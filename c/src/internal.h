@@ -77,5 +77,76 @@ char* nj_nostr_event(const nj_nostr_key* key, const char* topic, const char* con
                      char id_hex[65]);
 /* the NIP-01 serialization [0,pubkey,created_at,kind,tags,content] */
 char* nj_nostr_serialize(const char* pubkey_hex, int64_t created_at, int kind, const char* topic, const char* content);
+/* the same with the tags given as their JSON text (e.g. the x and nonce tags) */
+char* nj_nostr_serialize_tags(const char* pubkey_hex, int64_t created_at, int kind, const char* tags_json,
+                              const char* content);
+/* nj_nostr_event with the tags given as their JSON text */
+char* nj_nostr_event_tags(const nj_nostr_key* key, const char* tags_json, const char* content, int64_t created_at,
+                          char id_hex[65]);
+
+/* ---- proof of work (NIP-13, spec 11.3), pow.c ---- */
+/* the leading zero bits of a 32-byte event id */
+int nj_pow_bits(const uint8_t id[32]);
+/* A search for the smallest counter from `nonce` whose id (of the event
+   [0,pubkey,created_at,kind,[["x",topic],["nonce","<counter>","<target>"]],content])
+   has at least target leading zero bits. Budgeted: nj_miner_run does at most
+   `budget` hashes per call. */
+typedef struct nj_miner nj_miner;
+nj_miner* nj_miner_new(const char* pubkey_hex, int64_t created_at, const char* topic, const char* content, int target);
+void nj_miner_free(nj_miner* m);
+/* 1 found (nonce, id, tags valid), 0 not yet */
+int nj_miner_run(nj_miner* m, int budget);
+/* searches on from the next counter (after a found one, for another id) */
+void nj_miner_skip(nj_miner* m);
+uint64_t nj_miner_nonce(const nj_miner* m);
+const uint8_t* nj_miner_id(const nj_miner* m);
+int64_t nj_miner_created(const nj_miner* m);
+const char* nj_miner_content(const nj_miner* m);
+const char* nj_miner_pubkey(const nj_miner* m);
+/* the tags JSON of the current counter: [["x",topic],["nonce","<counter>","<target>"]] (malloc'd) */
+char* nj_miner_tags(const nj_miner* m);
+
+/* ---- the directory's messages (spec 11.2), directory.c ---- */
+enum { NJ_DM_NONE, NJ_DM_ROOM, NJ_DM_GONE, NJ_DM_LS };
+typedef struct nj_dmsg {
+    int type;
+    char code[ATYHA_CODE_LEN + 1];
+    char name[129];
+    size_t name_len;
+    int n, max, pw;
+} nj_dmsg;
+/* 0 when text is a valid directory message (fields checked as spec 11.2
+   says), -1 otherwise */
+int nj_dir_parse(const char* text, nj_dmsg* m);
+
+/* ---- sessions and the directory share these (session.c, directory.c) ---- */
+/* opens a bus of the transport on topic (NULL: none is configured) */
+atyha_bus* nj_open_transport(const atyha_transport* tr, const char* topic);
+
+/* a host's listing in the directory (spec 11.4); all zero is "not listed" */
+typedef struct nj_listing {
+    int on;
+    char* name;
+    int n, max, pw, pow;
+    atyha_bus* bus; /* the directory subscription, open while the room is */
+    int ready;      /* the subscription is up */
+    int room_sent;  /* a room (announce or answer) was published */
+    int64_t last_room;
+    int ann_valid;  /* the announced values, to see a change */
+    char* ann_name;
+    int ann_n, ann_max, ann_pw;
+    int ls_pending;
+    int64_t ls_at;
+} nj_listing;
+
+void nj_listing_configure(nj_listing* L, const char* name, int n, int max, int pw, int pow);
+/* once per poll of the host: opens the subscription when the room is open,
+   reads it (ls), announces */
+void nj_listing_tick(nj_listing* L, const atyha_transport* tr, const char* app, const char* code, int room_open,
+                     int64_t now);
+/* publishes gone (best effort, waits a short while for the proof of work)
+   and closes the subscription */
+void nj_listing_close(nj_listing* L, const char* code);
+void nj_listing_free(nj_listing* L);
 
 #endif

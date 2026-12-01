@@ -46,46 +46,109 @@ const skewSeconds = 60
 // NostrBus returns a factory of buses on public Nostr relays.
 func NostrBus(opts NostrOptions) BusFactory {
 	return func(topic string, h BusHandlers) (Bus, error) {
-		relays := opts.Relays
-		if len(relays) == 0 {
-			relays = DefaultRelays
-		}
-		if len(relays) == 0 {
-			return nil, errors.New("atyha: no relays")
-		}
-		sub := make([]byte, 8)
-		if _, err := rand.Read(sub); err != nil {
+		b, err := newNostrBus(opts, topic, relayHooks{
+			event: func(ev Event) {
+				if m, ok := ParseMessage([]byte(ev.Content)); ok && h.Message != nil {
+					h.Message(m)
+				}
+			},
+			ready: h.Ready,
+			log:   h.Log,
+		})
+		if err != nil {
 			return nil, err
 		}
-		ctx, cancel := context.WithCancel(context.Background())
-		b := &nostrBus{
-			topic:  topic,
-			h:      h,
-			opts:   opts,
-			signer: NewSigner(),
-			sub:    hex.EncodeToString(sub),
-			ctx:    ctx,
-			cancel: cancel,
-			conns:  map[*websocket.Conn]chan []byte{},
-			seen:   map[string]struct{}{},
-		}
-		for _, url := range relays {
-			b.wg.Add(1)
-			go b.run(url)
-		}
-		return b, nil
+		return &messageBus{b}, nil
 	}
 }
 
+// NostrDirBus returns a factory of directory buses (spec section 11) on
+// public Nostr relays: events are checked (id against the content, and the
+// signature when VerifySignatures is set) and handed over with their
+// proof of work.
+func NostrDirBus(opts NostrOptions) DirBusFactory {
+	return func(topic string, h DirBusHandlers) (DirBus, error) {
+		b, err := newNostrBus(opts, topic, relayHooks{
+			event: func(ev Event) {
+				info, ok := dirEventInfo(ev)
+				if ok && h.Message != nil {
+					h.Message(ev.Content, info)
+				}
+			},
+			ready: h.Ready,
+			log:   h.Log,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &dirNostrBus{b}, nil
+	}
+}
+
+// dirEventInfo checks that the id is the event's NIP-01 id and counts its
+// leading zero bits.
+func dirEventInfo(ev Event) (EventInfo, bool) {
+	if EventID(ev.Pubkey, ev.CreatedAt, ev.Kind, ev.Tags, ev.Content) != ev.ID {
+		return EventInfo{}, false
+	}
+	return EventInfo{ID: ev.ID, Pubkey: ev.Pubkey, CreatedAt: ev.CreatedAt, Pow: LeadingZeroBits(ev.ID)}, true
+}
+
+// relayHooks are what the relay core reports to its user.
+type relayHooks struct {
+	event func(ev Event) // a new, checked event of the topic
+	ready func()         // called once, when the first relay confirmed the subscription
+	log   func(relay, what string)
+}
+
+func newNostrBus(opts NostrOptions, topic string, hooks relayHooks) (*nostrBus, error) {
+	relays := opts.Relays
+	if len(relays) == 0 {
+		relays = DefaultRelays
+	}
+	if len(relays) == 0 {
+		return nil, errors.New("atyha: no relays")
+	}
+	sub := make([]byte, 8)
+	if _, err := rand.Read(sub); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	b := &nostrBus{
+		topic:  topic,
+		hooks:  hooks,
+		opts:   opts,
+		signer: NewSigner(),
+		sub:    hex.EncodeToString(sub),
+		ctx:    ctx,
+		cancel: cancel,
+		conns:  map[*websocket.Conn]chan []byte{},
+		seen:   map[string]struct{}{},
+	}
+	for _, url := range relays {
+		b.wg.Add(1)
+		go b.run(url)
+	}
+	return b, nil
+}
+
+// messageBus is a nostrBus carrying atyha messages (section 8).
+type messageBus struct{ *nostrBus }
+
+// dirNostrBus is a nostrBus carrying directory messages (section 11).
+type dirNostrBus struct{ *nostrBus }
+
 type nostrBus struct {
 	topic  string
-	h      BusHandlers
+	hooks  relayHooks
 	opts   NostrOptions
 	signer *Signer
 	sub    string
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
+	// pending counts publishes still being mined; Close waits for them.
+	pending sync.WaitGroup
 
 	mu        sync.Mutex
 	conns     map[*websocket.Conn]chan []byte
@@ -96,8 +159,8 @@ type nostrBus struct {
 }
 
 func (b *nostrBus) log(url, what string) {
-	if b.h.Log != nil {
-		b.h.Log(url, what)
+	if b.hooks.log != nil {
+		b.hooks.log(url, what)
 	}
 }
 
@@ -218,8 +281,8 @@ func (b *nostrBus) session(url string) (retired, rateLimited, opened bool) {
 			first := !b.ready && !b.closed
 			b.ready = true
 			b.mu.Unlock()
-			if first && b.h.Ready != nil {
-				b.h.Ready()
+			if first && b.hooks.ready != nil {
+				b.hooks.ready()
 			}
 		case "EVENT":
 			if s1 == b.sub && len(m) >= 3 {
@@ -299,33 +362,70 @@ func (b *nostrBus) event(raw json.RawMessage) {
 	if b.opts.VerifySignatures && VerifyEvent(ev) != nil {
 		return
 	}
-	if m, ok := ParseMessage([]byte(ev.Content)); ok && b.h.Message != nil {
-		b.h.Message(m)
+	if b.hooks.event != nil {
+		b.hooks.event(ev)
 	}
 }
 
-func (b *nostrBus) Publish(m Message) {
-	ev, err := b.signer.Sign(time.Now().Unix(), Kind, [][]string{{"x", b.topic}}, string(m.Encode()))
-	if err != nil {
-		return
-	}
+// broadcast sends an event to every connected relay; a stuck relay misses
+// it, and the message is sent again soon anyway.
+func (b *nostrBus) broadcast(ev Event) {
 	text, err := marshalJSON([]any{"EVENT", ev})
 	if err != nil {
 		return
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.closed {
-		return
-	}
 	for _, out := range b.conns {
 		select {
 		case out <- text:
-		default: // a stuck relay; the message is sent again soon anyway
+		default:
 		}
 	}
 }
 
+// Publish sends an atyha message as an event signed by this bus's key.
+func (b *messageBus) Publish(m Message) {
+	b.mu.Lock()
+	closed := b.closed
+	b.mu.Unlock()
+	if closed {
+		return
+	}
+	ev, err := b.signer.Sign(time.Now().Unix(), Kind, [][]string{{"x", b.topic}}, string(m.Encode()))
+	if err != nil {
+		return
+	}
+	b.broadcast(ev)
+}
+
+// Publish mines the proof of work of text in the background and sends it:
+// tags [["x", topic], ["nonce", n, pow]] (NIP-13), or no nonce when pow is 0.
+func (b *dirNostrBus) Publish(text string, pow int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed {
+		return
+	}
+	b.pending.Add(1)
+	go func() {
+		defer b.pending.Done()
+		createdAt := time.Now().Unix()
+		tags, ok := mineTags(b.ctx, b.signer.Pubkey, createdAt, [][]string{{"x", b.topic}}, text, pow)
+		if !ok {
+			return
+		}
+		ev, err := b.signer.Sign(createdAt, Kind, tags, text)
+		if err != nil {
+			return
+		}
+		b.broadcast(ev)
+	}()
+}
+
+// Close ends the subscription. It never blocks its caller: publishes still
+// being mined are sent first (for at most 10 s), then the relays are told
+// goodbye.
 func (b *nostrBus) Close() {
 	b.mu.Lock()
 	if b.closed {
@@ -333,26 +433,38 @@ func (b *nostrBus) Close() {
 		return
 	}
 	b.closed = true
+	b.mu.Unlock()
+	go b.shutdown()
+}
+
+func (b *nostrBus) shutdown() {
+	done := make(chan struct{})
+	go func() {
+		b.pending.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+	}
+	b.mu.Lock()
 	conns := make([]*websocket.Conn, 0, len(b.conns))
 	for c := range b.conns {
 		conns = append(conns, c)
 	}
 	b.mu.Unlock()
 	closeMsg, _ := json.Marshal([]any{"CLOSE", b.sub})
-	// say goodbye in the background: Close never blocks its caller
-	go func() {
-		var wg sync.WaitGroup
-		for _, c := range conns {
-			wg.Add(1)
-			go func(c *websocket.Conn) {
-				defer wg.Done()
-				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-				c.Write(ctx, websocket.MessageText, closeMsg)
-				cancel()
-				c.CloseNow()
-			}(c)
-		}
-		wg.Wait()
-		b.cancel()
-	}()
+	var wg sync.WaitGroup
+	for _, c := range conns {
+		wg.Add(1)
+		go func(c *websocket.Conn) {
+			defer wg.Done()
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			c.Write(ctx, websocket.MessageText, closeMsg)
+			cancel()
+			c.CloseNow()
+		}(c)
+	}
+	wg.Wait()
+	b.cancel()
 }

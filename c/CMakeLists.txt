@@ -32,6 +32,8 @@ add_library(atyha STATIC
     src/session.c
     src/membus.c
     src/nostr.c
+    src/pow.c
+    src/directory.c
 )
 if(EMSCRIPTEN)
     target_sources(atyha PRIVATE src/ws_emscripten.c)
@@ -79,6 +81,11 @@ if(ATYHA_TESTS)
     target_link_libraries(test_nostr PRIVATE atyha atyha::secp256k1)
     target_include_directories(test_nostr PRIVATE src)
     add_test(NAME nostr COMMAND test_nostr)
+
+    add_executable(test_directory tests/test_directory.c)
+    target_link_libraries(test_directory PRIVATE atyha)
+    target_include_directories(test_directory PRIVATE src)
+    add_test(NAME directory COMMAND test_directory "${ATYHA_VECTORS}")
 endif()
 
 # ---- the libdatachannel backend: the parent project's `datachannel` target

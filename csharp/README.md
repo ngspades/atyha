@@ -89,6 +89,39 @@ loop.
   the 26-bit-limb donna code, no BigInteger.
 - C# 9 at most, so Unity 2021.3+ compiles it.
 
+## Directory
+
+A listed host shows up in a per-application directory, so people can find open rooms without a code
+(spec section 11). Listing makes the code public: anyone who reads the directory can join, and a password room is
+listed too (`pw` true). Hosts mine 18 bits of proof of work per `room` by default; listers take 16 bits and up.
+
+```csharp
+// host: list the room (Pow 18 and the Nostr directory by default)
+var host = new Host(new HostOptions {
+    App = "my-game",
+    OnOffer = offer => Task.FromResult(OfferReply.Answer(MakeAnswer(offer.Sdp))),
+    Listed = new ListingOptions { Name = "Sala do Gustavo", Max = 4, Players = 1 },
+});
+host.SetListing("Sala do Gustavo", 2, 4);  // announces at once when a value changed (throws on a bad one)
+host.Close();                               // a listed room says gone first
+
+// lister: the open rooms
+var lister = Directory.List(new ListOptions {
+    App = "my-game",
+    OnChange = () => Redraw(),              // on the loop
+});
+foreach (var r in lister.Rooms)             // Code, Name, Players, Max, Password, Pow, Seen
+    Show(RoomCode.Display(r.Code), r.Name, $"{r.Players}/{r.Max}");
+lister.Dispose();                           // closes the subscription
+```
+
+`Rooms` can be read from any thread (it is a copy). A listing is a hint: the room may be full or gone, and the join
+(section 7) decides. The lister keeps one entry per code (the first key to list it wins; only that key can
+change or remove it), drops an entry 75 s after its last `room`, and keeps at most 256 entries, 4 per key, evicting
+the lowest proof of work only for a higher one. Every directory event is checked (its id, then its BIP-340 signature,
+about 8 ms each here). Proof of work is mined in slices on the loop, never on the thread that draws frames:
+18 bits took 1 to 7 s here (managed SHA-256, three runs).
+
 ## Running
 
 ```sh
@@ -136,6 +169,12 @@ Tested here (macOS, .NET 11):
 - sessions over the in-memory bus: no password, right password, wrong and empty password (`wrong_password`
   after 4 s), other app (`no_room`), reject with reason, a throwing `OnOffer`, the hello budget, bad code,
   cancellation, eight joiners at once, a loop pumped by the caller;
+- the directory (section 11): the topic and the messages of `vectors/atyha-v1.json`, the proof of work
+  (pow event id, its 16 bits, nonce 16868 from 0, a pow_below event refused at 16 bits), strict parsing of valid
+  and invalid messages, the lister's rules (first seen, gone from the same key, 75 s expiry with an injected clock,
+  skew, 4 per key, 256 entries with eviction by pow), the Nostr directory bus against a fake relay (mined and signed
+  events, a tampered id, a forged signature, an old event and our own echo refused), and a listed host on the
+  in-memory hub (shows up, updates, goes on close);
 - interop over the real public relays with SIPSorcery: C# host with the TS joiner, TS host with the C# joiner,
   C# with C#, with and without a password (including a non-ASCII one), wrong password both ways.
 

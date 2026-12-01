@@ -1,9 +1,12 @@
-// The Nostr transport (spec section 8): one room's topic on several public
-// relays at once. Publishes atyha messages as ephemeral events signed by a
-// key drawn for this bus, and hands every new message of the topic over.
+// The Nostr transport (spec sections 8 and 11): a topic on several public
+// relays at once. The room bus publishes atyha messages as ephemeral events
+// signed by a key drawn for the bus; the directory bus publishes raw content
+// with a proof of work (NIP-13). Both share one relay core.
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using Atyha.Crypto;
 using Atyha.Json;
@@ -37,6 +40,13 @@ namespace Atyha.Transport
             return (topic, handlers, loop) => new NostrBus(topic, handlers, loop, options);
         }
 
+        /// <summary>the directory bus (spec section 11), over the same relays</summary>
+        public static DirBusFactory DirBus(NostrOptions options = null)
+        {
+            options = options ?? new NostrOptions();
+            return (topic, handlers, loop) => new NostrDirBus(topic, handlers, loop, options);
+        }
+
         /// <summary>the NIP-01 event id: sha256 of [0,pubkey,created_at,kind,tags,content]</summary>
         public static string EventId(string pubkey, long createdAt, int kind, JsonArray tags, string content)
         {
@@ -57,7 +67,11 @@ namespace Atyha.Transport
         }
     }
 
-    sealed class NostrBus : IBus
+    /// <summary>
+    /// The relay side shared by both buses: connections with backoff, the REQ for one topic, EOSE, OK and CLOSED
+    /// handling, and the filter of events (kind, topic tag, skew, duplicates). Everything runs on the loop.
+    /// </summary>
+    sealed class NostrCore
     {
         const int SkewS = 60;
 
@@ -72,34 +86,41 @@ namespace Atyha.Transport
 
         sealed class Handler : IWebSocketHandler
         {
-            public NostrBus Bus;
+            public NostrCore Core;
             public Relay Relay;
             public IWebSocket Ws;
-            public void OnOpen() { Bus.loop.Post(() => Bus.OnOpen(Relay, Ws)); }
-            public void OnMessage(string text) { Bus.loop.Post(() => Bus.OnText(Relay, Ws, text)); }
-            public void OnClose(string reason) { Bus.loop.Post(() => Bus.OnClose(Relay, Ws, reason)); }
+            public void OnOpen() { Core.loop.Post(() => Core.OnOpen(Relay, Ws)); }
+            public void OnMessage(string text) { Core.loop.Post(() => Core.OnText(Relay, Ws, text)); }
+            public void OnClose(string reason) { Core.loop.Post(() => Core.OnClose(Relay, Ws, reason)); }
         }
 
         readonly string topic;
-        readonly BusHandlers handlers;
         readonly AtyhaLoop loop;
         readonly IWebSocketFactory factory;
+        readonly Action ready;
+        readonly Action<JsonObject> onEvent;
+        readonly Action<string, string> log;
         readonly byte[] sk = Schnorr.NewSecretKey();
-        readonly string pubkey;
         readonly string sub = Bytes.ToHex(SecureRandom.Bytes(8));
         readonly Dictionary<string, Relay> relays = new Dictionary<string, Relay>();
         readonly HashSet<string> seen = new HashSet<string>();
         readonly Queue<string> seenOrder = new Queue<string>();
         bool closed;
-        bool ready;
+        bool isReady;
 
-        public NostrBus(string topic, BusHandlers handlers, AtyhaLoop loop, NostrOptions options)
+        /// <summary>this bus's author key (x-only, lower-case hex)</summary>
+        public readonly string Pubkey;
+
+        /// <param name="onEvent">a new event of the topic (kind, topic tag, skew and duplicates already checked), on the loop</param>
+        public NostrCore(string topic, AtyhaLoop loop, NostrOptions options, Action ready, Action<JsonObject> onEvent, Action<string, string> log)
         {
             this.topic = topic;
-            this.handlers = handlers;
             this.loop = loop;
+            this.ready = ready;
+            this.onEvent = onEvent;
+            this.log = log;
             factory = options.WebSockets ?? Transport.WebSockets.Default;
-            pubkey = Bytes.ToHex(Schnorr.PublicKey(sk));
+            Pubkey = Bytes.ToHex(Schnorr.PublicKey(sk));
             var urls = options.Relays ?? Nostr.DefaultRelays;
             // connect from the loop, so that every socket event is ordered after this
             loop.Post(() =>
@@ -114,13 +135,54 @@ namespace Atyha.Transport
             });
         }
 
-        void Log(string url, string what) { handlers.Log?.Invoke(url, what); }
+        /// <summary>signs an event of this bus (any thread)</summary>
+        public JsonObject Sign(long createdAt, JsonArray tags, string content)
+        {
+            return Nostr.SignEvent(sk, Pubkey, createdAt, Protocol.Kind, tags, content);
+        }
+
+        /// <summary>publishes a signed event to every connected relay (any thread; dropped once closed)</summary>
+        public void Send(JsonObject ev)
+        {
+            var text = JsonWriter.Write(new JsonArray { "EVENT", ev });
+            loop.Post(() =>
+            {
+                if (closed) return;
+                foreach (var r in relays.Values)
+                    if (r.Ws != null && r.Ws.IsOpen) r.Ws.Send(text);
+            });
+        }
+
+        /// <summary>closes the subscription and the sockets (any thread)</summary>
+        public void Close()
+        {
+            loop.Post(() =>
+            {
+                if (closed) return;
+                closed = true;
+                var close = JsonWriter.Write(new JsonArray { "CLOSE", sub });
+                foreach (var r in relays.Values)
+                {
+                    var ws = r.Ws;
+                    r.Ws = null;
+                    if (ws == null) continue;
+                    try
+                    {
+                        if (ws.IsOpen) ws.Send(close);
+                        ws.Close();
+                    }
+                    catch (Exception) { }
+                }
+            });
+        }
+
+        void Log(string url, string what) { log?.Invoke(url, what); }
 
         void Connect(Relay r)
         {
             if (closed) return;
             r.Wait = Math.Min(30_000, 2_000L << Math.Min(r.Attempt, 4));
-            var h = new Handler { Bus = this, Relay = r };
+            var h = new Handler { Core = this, Relay = r };
             try
             {
                 h.Ws = factory.Connect(r.Url, h);
@@ -157,10 +219,10 @@ namespace Atyha.Transport
             if (kind == "EOSE" && a1 == sub)
             {
                 Log(r.Url, "subscribed");
-                if (!ready)
+                if (!isReady)
                 {
-                    ready = true;
-                    handlers.Ready?.Invoke();
+                    isReady = true;
+                    ready?.Invoke();
                 }
             }
             else if (kind == "EVENT" && a1 == sub && m.Count > 2)
@@ -226,49 +288,128 @@ namespace Atyha.Transport
             seen.Add(id);
             seenOrder.Enqueue(id);
             if (seenOrder.Count > 4096) while (seenOrder.Count > 1024) seen.Remove(seenOrder.Dequeue());
+            onEvent(ev);
+        }
+    }
+
+    sealed class NostrBus : IBus
+    {
+        readonly string topic;
+        readonly BusHandlers handlers;
+        readonly NostrCore core;
+
+        public NostrBus(string topic, BusHandlers handlers, AtyhaLoop loop, NostrOptions options)
+        {
+            this.topic = topic;
+            this.handlers = handlers;
+            core = new NostrCore(topic, loop, options, () => handlers.Ready?.Invoke(), OnEvent,
+                (url, what) => handlers.Log?.Invoke(url, what));
+        }
+
+        void OnEvent(JsonObject ev)
+        {
             var pk = ev["pubkey"] == null ? null : ev["pubkey"].AsString;
-            if (pk == pubkey) return; // our own, echoed back
+            if (pk == core.Pubkey) return; // our own, echoed back
+            var content = ev["content"].AsString;
             var message = Message.Parse(content);
             if (message != null) handlers.Message?.Invoke(message);
         }
 
         public void Publish(Message message)
         {
-            // callers are on the loop already; post anyway so Publish is safe from anywhere
-            if (closed) return;
-            var content = message.ToString();
-            long createdAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            // safe from any thread: Sign is pure, Send posts
             var tags = new JsonArray { new JsonArray { "x", topic } };
-            var ev = Nostr.SignEvent(sk, pubkey, createdAt, Protocol.Kind, tags, content);
-            var text = JsonWriter.Write(new JsonArray { "EVENT", ev });
+            core.Send(core.Sign(DateTimeOffset.UtcNow.ToUnixTimeSeconds(), tags, message.ToString()));
+        }
+
+        public void Close() { core.Close(); }
+    }
+
+    /// <summary>The directory bus (spec section 11): PoW on room and gone, none on ls; receives verified events only.</summary>
+    sealed class NostrDirBus : IDirBus
+    {
+        readonly string topic;
+        readonly AtyhaLoop loop;
+        readonly DirHandlers handlers;
+        readonly NostrCore core;
+        int pending;
+        bool closing;
+
+        public NostrDirBus(string topic, DirHandlers handlers, AtyhaLoop loop, NostrOptions options)
+        {
+            this.topic = topic;
+            this.loop = loop;
+            this.handlers = handlers;
+            core = new NostrCore(topic, loop, options, () => handlers.Ready?.Invoke(), OnEvent,
+                (url, what) => handlers.Log?.Invoke(url, what));
+        }
+
+        public void Publish(string content, int powTarget)
+        {
+            long createdAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             loop.Post(() =>
             {
-                if (closed) return;
-                foreach (var r in relays.Values)
-                    if (r.Ws != null && r.Ws.IsOpen) r.Ws.Send(text);
+                if (closing) return;
+                if (powTarget <= 0)
+                {
+                    Send(content, createdAt, 0, null);
+                    return;
+                }
+                pending++;
+                var miner = new PowMiner(core.Pubkey, createdAt, topic, content, powTarget);
+                PowMiner.Run(loop, miner, () =>
+                {
+                    Send(content, createdAt, powTarget, miner);
+                    pending--;
+                    if (closing && pending == 0) core.Close();
+                });
             });
+        }
+
+        void Send(string content, long createdAt, int powTarget, PowMiner miner)
+        {
+            var tags = new JsonArray { new JsonArray { "x", topic } };
+            if (miner != null) tags.Add(new JsonArray { "nonce", miner.Nonce.ToString(CultureInfo.InvariantCulture), powTarget.ToString(CultureInfo.InvariantCulture) });
+            var ev = core.Sign(createdAt, tags, content);
+            if (miner != null && ev["id"].AsString != miner.Id) return; // cannot happen: same serialization
+            core.Send(ev);
         }
 
         public void Close()
         {
             loop.Post(() =>
             {
-                if (closed) return;
-                closed = true;
-                var close = JsonWriter.Write(new JsonArray { "CLOSE", sub });
-                foreach (var r in relays.Values)
-                {
-                    var ws = r.Ws;
-                    r.Ws = null;
-                    if (ws == null) continue;
-                    try
-                    {
-                        if (ws.IsOpen) ws.Send(close);
-                        ws.Close();
-                    }
-                    catch (Exception) { }
-                }
+                if (closing) return;
+                closing = true;
+                // what is being mined is still published; the sockets close after it (or after 5 s at most)
+                if (pending == 0) core.Close();
+                else loop.SetTimeout(5_000, core.Close);
             });
+        }
+
+        void OnEvent(JsonObject ev)
+        {
+            if (closing) return;
+            var pk = ev["pubkey"] == null ? null : ev["pubkey"].AsString;
+            if (pk == core.Pubkey) return; // our own, echoed back
+            var id = ev["id"].AsString;
+            var sig = ev["sig"] == null ? null : ev["sig"].AsString;
+            var content = ev["content"].AsString;
+            var tags = ev["tags"] as JsonArray;
+            var createdAt = (long)ev["created_at"].AsNumber;
+            if (pk == null || sig == null || tags == null || !IsHex(pk, 64) || !IsHex(id, 64) || !IsHex(sig, 128)) return;
+            // the id must be the NIP-01 id of the event, and the signature must be the author's
+            if (Nostr.EventId(pk, createdAt, Protocol.Kind, tags, content) != id) return;
+            if (!Schnorr.Verify(Bytes.FromHex(pk), Bytes.FromHex(id), Bytes.FromHex(sig))) return;
+            handlers.Message?.Invoke(content, new EventInfo { Id = id, Pubkey = pk, CreatedAt = createdAt, Pow = Pow.LeadingZeroBits(id) });
+        }
+
+        static bool IsHex(string s, int len)
+        {
+            if (s == null || s.Length != len) return false;
+            foreach (char c in s)
+                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+            return true;
         }
     }
 }
