@@ -203,5 +203,51 @@
       "text": "",
       "canonical": null
     }
-  ]
+  ],
+  "directory": {
+    "app": "ngspades",
+    "dirtopic": "333187bbf95aae105041094b416a3b9d2f65d153c05482c9051e9fe098754d3d",
+    "messages": [
+      "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"Sala do Gustavo\",\"n\":1,\"max\":2,\"pw\":false}",
+      "{\"v\":1,\"t\":\"gone\",\"code\":\"HK4M7TRW\"}",
+      "{\"v\":1,\"t\":\"ls\"}"
+    ],
+    "note": "event id = hex(sha256(utf8(json([0, pubkey, created_at, kind, tags, content])))) as in NIP-01; pow is the count of leading zero bits of the id; nonce is the smallest counter from 0 that reaches the target",
+    "pow": {
+      "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      "created_at": 1764547200,
+      "kind": 21490,
+      "tags": [
+        [
+          "x",
+          "333187bbf95aae105041094b416a3b9d2f65d153c05482c9051e9fe098754d3d"
+        ],
+        [
+          "nonce",
+          "16868",
+          "16"
+        ]
+      ],
+      "content": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"Sala do Gustavo\",\"n\":1,\"max\":2,\"pw\":false}",
+      "id": "0000a772581eee707700965b4658fa38738e83a892f373980819738d4b15124d",
+      "bits": 16,
+      "target": 16,
+      "nonce": 16868
+    },
+    "pow_below": {
+      "tags": [
+        [
+          "x",
+          "333187bbf95aae105041094b416a3b9d2f65d153c05482c9051e9fe098754d3d"
+        ],
+        [
+          "nonce",
+          "0",
+          "16"
+        ]
+      ],
+      "id": "657a3f7ba783900bd003c0957b15dcf8df457cd9a4ba967afa759b42fc9302b5",
+      "bits": 1
+    }
+  }
 }

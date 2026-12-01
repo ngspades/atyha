@@ -54,4 +54,31 @@ for (const password of ['', '123', 'senha com acentuação ✓']) {
   c.ya = bytesToHex(ya);
   c.yb = bytesToHex(yb);
 }
+
+// spec section 11: the directory topic and a mined event (NIP-13)
+{
+  const { sha256 } = await import('@noble/hashes/sha2.js');
+  const dirtopic = bytesToHex(sha256(lvCat(enc.encode('atyha/1 directory'), enc.encode(app))));
+  const pubkey = '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
+  const created_at = 1764547200;
+  const content = '{"v":1,"t":"room","code":"HK4M7TRW","name":"Sala do Gustavo","n":1,"max":2,"pw":false}';
+  const eventId = (tags: string[][]) => bytesToHex(sha256(enc.encode(JSON.stringify([0, pubkey, created_at, 21490, tags, content]))));
+  const bitsOf = (hex: string) => { let n = 0; for (const ch of hex) { const v = parseInt(ch, 16); if (v === 0) n += 4; else { n += Math.clz32(v) - 28; break; } } return n; };
+  const target = 16;
+  let nonce = 0;
+  let tags: string[][] = [];
+  for (;; nonce++) { tags = [['x', dirtopic], ['nonce', String(nonce), String(target)]]; if (bitsOf(eventId(tags)) >= target) break; }
+  const id = eventId(tags);
+  out.directory = {
+    app, dirtopic,
+    messages: [
+      content,
+      '{"v":1,"t":"gone","code":"HK4M7TRW"}',
+      '{"v":1,"t":"ls"}',
+    ],
+    note: 'event id = hex(sha256(utf8(json([0, pubkey, created_at, kind, tags, content])))) as in NIP-01; pow is the count of leading zero bits of the id; nonce is the smallest counter from 0 that reaches the target',
+    pow: { pubkey, created_at, kind: 21490, tags, content, id, bits: bitsOf(id), target, nonce },
+    pow_below: { tags: [['x', dirtopic], ['nonce', '0', String(target)]], id: eventId([['x', dirtopic], ['nonce', '0', String(target)]]), bits: bitsOf(eventId([['x', dirtopic], ['nonce', '0', String(target)]])) },
+  };
+}
 console.log(JSON.stringify(out, null, 2));
