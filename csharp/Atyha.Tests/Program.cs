@@ -54,6 +54,8 @@ static class Program
         Vectors();
         Misc();
         Sessions();
+        DirectoryTests();
+        DirectoryVectorTests();
         string filter = args.Length > 0 ? args[0] : null;
         foreach (var (name, run) in tests)
         {
@@ -402,7 +404,7 @@ static class Program
         {
             var core = Path.GetDirectoryName(FindUp("Atyha/Atyha.csproj"));
             var pkg = Path.Combine(Path.GetDirectoryName(core), "unity/com.ngspades.atyha/Runtime/Core");
-            var files = Directory.GetFiles(core, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains("/obj/") && !f.Contains("/bin/")).ToList();
+            var files = System.IO.Directory.GetFiles(core, "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains("/obj/") && !f.Contains("/bin/")).ToList();
             True(files.Count > 5, "core sources found");
             foreach (var f in files)
             {
@@ -410,7 +412,7 @@ static class Program
                 var copy = Path.Combine(pkg, rel);
                 True(File.Exists(copy) && File.ReadAllText(copy) == File.ReadAllText(f), "out of date in the package: " + rel);
             }
-            True(Directory.GetFiles(pkg, "*.cs", SearchOption.AllDirectories).Length == files.Count, "no stale files in the package");
+            True(System.IO.Directory.GetFiles(pkg, "*.cs", SearchOption.AllDirectories).Length == files.Count, "no stale files in the package");
         });
         Test("b64u strict", () =>
         {
@@ -598,5 +600,558 @@ static class Program
             Eq("ok", j.Sdp, "answer");
             True(offerOnPump, "OnOffer ran on the thread that pumps the loop");
         });
+    }
+
+    // ------------------------------------------------------------ directory (spec section 11)
+
+    sealed class FakeDir : IDirBus
+    {
+        public DirHandlers H;
+        public readonly List<(string content, int pow)> Published = new List<(string, int)>();
+        public bool Closed;
+
+        public void Publish(string content, int powTarget) { Published.Add((content, powTarget)); }
+        public void Close() { Closed = true; }
+
+        public void Deliver(string content, string pubkey, long createdAt, string id)
+        {
+            H.Message(content, new EventInfo { Id = id, Pubkey = pubkey, CreatedAt = createdAt, Pow = Pow.LeadingZeroBits(id) });
+        }
+    }
+
+    sealed class ManualClock { public DateTimeOffset Now = DateTimeOffset.FromUnixTimeSeconds(1_764_547_200); }
+
+    /// <summary>a 32-byte id, lower-case hex, with exactly `bits` leading zero bits</summary>
+    static string IdWithBits(int bits, int salt)
+    {
+        var b = new byte[32];
+        for (int i = 0; i < 32; i++) b[i] = (byte)(salt * 31 + i * 7 + 1);
+        for (int i = 0; i < bits / 8; i++) b[i] = 0;
+        int r = bits % 8;
+        b[bits / 8] = (byte)((b[bits / 8] & (0xFF >> r)) | (0x80 >> r));
+        return X(b);
+    }
+
+    static string Emoji(int n) { return string.Concat(Enumerable.Repeat("\U0001F600", n)); }
+
+    static string PubkeyOf(int i) { return X(Sha256.Hash(U("pubkey " + i))); }
+
+    static string CodeOf(int i)
+    {
+        var sb = new StringBuilder();
+        for (int k = 0; k < 8; k++) { sb.Insert(0, RoomCode.Alphabet[i % 25]); i /= 25; }
+        return sb.ToString();
+    }
+
+    static (Lister lister, FakeDir fake, AtyhaLoop loop, ManualClock clock) ListerFixture(int minPow = 8, Action onChange = null)
+    {
+        var loop = new AtyhaLoop();
+        var fake = new FakeDir();
+        var clock = new ManualClock();
+        var lister = Atyha.Directory.List(new ListOptions
+        {
+            App = "dir-test", MinPow = minPow, Loop = loop, Clock = () => clock.Now, OnChange = onChange,
+            Bus = (t, h, l) => { fake.H = h; return fake; },
+        });
+        loop.Update(); // the subscription is made on the loop
+        return (lister, fake, loop, clock);
+    }
+
+    static void RoomEv(FakeDir f, ManualClock c, string pk, string code, string name, int n, int max, bool pw, int pow, int salt = 1, long? createdAt = null)
+    {
+        f.Deliver(Atyha.Directory.RoomJson(code, name, n, max, pw), pk, createdAt ?? c.Now.ToUnixTimeSeconds(), IdWithBits(pow, salt));
+    }
+
+    static bool Flag(JsonValue v) { return ((JsonBool)v).Value; }
+
+    static JsonObject DirVectors()
+    {
+        return JsonObject.Parse(File.ReadAllText(FindUp("vectors/atyha-v1.json")))["directory"].AsObject;
+    }
+
+    static readonly long ScenarioBase = 1_764_547_200;
+
+    /// <summary>runs one lister scenario of vectors directory.scenarios: events at their `at`, checks after them</summary>
+    static void RunScenario(JsonObject sc)
+    {
+        var loop = new AtyhaLoop();
+        var fake = new FakeDir();
+        var clock = new ManualClock { Now = DateTimeOffset.FromUnixTimeSeconds(ScenarioBase) };
+        var lister = Atyha.Directory.List(new ListOptions
+        {
+            App = "dir-vectors", MinPow = (int)sc["min_pow"].AsNumber, Loop = loop, Clock = () => clock.Now,
+            Bus = (t, h, l) => { fake.H = h; return fake; },
+        });
+        loop.Update();
+        var events = sc["events"].AsArray;
+        int next = 0;
+        void At(long ms) { clock.Now = DateTimeOffset.FromUnixTimeMilliseconds(ScenarioBase * 1000 + ms); }
+        void DeliverUpTo(long ms)
+        {
+            while (next < events.Count && (long)events[next].AsObject["at"].AsNumber <= ms)
+            {
+                var e = events[next].AsObject;
+                At((long)e["at"].AsNumber);
+                long createdAt = clock.Now.ToUnixTimeSeconds() + (long)e["offset"].AsNumber;
+                fake.Deliver(e["text"].AsString, e["pubkey"].AsString, createdAt, IdWithBits((int)e["pow"].AsNumber, next + 1));
+                next++;
+            }
+        }
+        foreach (var cv in sc["checks"].AsArray)
+        {
+            var c = cv.AsObject;
+            long at = (long)c["at"].AsNumber;
+            DeliverUpTo(at);
+            At(at);
+            var rooms = lister.Rooms;
+            string where = "check at " + at + " ";
+            if (c["rooms"] != null)
+            {
+                var want = c["rooms"].AsArray;
+                Eq(want.Count.ToString(), rooms.Count.ToString(), where + "count of rooms");
+                for (int i = 0; i < want.Count; i++)
+                {
+                    var w = want[i].AsObject;
+                    var g = rooms[i];
+                    Eq(w["code"].AsString, g.Code, where + "code");
+                    if (w["name"] != null) Eq(w["name"].AsString, g.Name, where + "name of " + g.Code);
+                    Eq(((int)w["players"].AsNumber).ToString(), g.Players.ToString(), where + "players of " + g.Code);
+                    Eq(((int)w["max"].AsNumber).ToString(), g.Max.ToString(), where + "max of " + g.Code);
+                    Eq(Flag(w["password"]).ToString(), g.Password.ToString(), where + "password of " + g.Code);
+                    Eq(((int)w["pow"].AsNumber).ToString(), g.Pow.ToString(), where + "pow of " + g.Code);
+                }
+            }
+            if (c["count"] != null) Eq(((int)c["count"].AsNumber).ToString(), rooms.Count.ToString(), where + "count");
+            if (c["has"] != null)
+                foreach (var code in c["has"].AsArray)
+                    True(rooms.Any(r => r.Code == code.AsString), where + "has " + code.AsString);
+            if (c["missing"] != null)
+                foreach (var code in c["missing"].AsArray)
+                    True(!rooms.Any(r => r.Code == code.AsString), where + "missing " + code.AsString);
+        }
+        DeliverUpTo(long.MaxValue);
+        lister.Dispose();
+        loop.Dispose();
+    }
+
+    static void DirectoryVectorTests()
+    {
+        Test("directory vectors: every parse case", () =>
+        {
+            var parse = DirVectors()["parse"].AsArray;
+            True(parse.Count > 0, "there are parse cases");
+            foreach (var pv in parse)
+            {
+                var p = pv.AsObject;
+                string text = p["text"].AsString;
+                bool valid = Flag(p["valid"]);
+                bool got = Atyha.Directory.ParseMessage(text) != null;
+                True(got == valid, $"parse \"{text}\" ({p["note"].AsString}): expected valid={valid}");
+            }
+        });
+        Test("directory vectors: listing_valid are accepted by the host", () =>
+        {
+            var hub = new MemoryHub();
+            foreach (var lv in DirVectors()["listing_valid"].AsArray)
+            {
+                var l = lv.AsObject;
+                var host = new Host(new HostOptions
+                {
+                    App = "dir-vectors", Bus = hub.Factory, Loop = new AtyhaLoop(), OnOffer = o => Task.FromResult(OfferReply.Answer("x")),
+                    Listed = new ListingOptions
+                    {
+                        Name = l["name"].AsString, Players = (int)l["players"].AsNumber, Max = (int)l["max"].AsNumber,
+                        Pow = (int)l["pow"].AsNumber, DirBus = hub.DirFactory,
+                    },
+                });
+                host.Close();
+            }
+        });
+        Test("directory vectors: listing_invalid throw ArgumentException (never clamped)", () =>
+        {
+            var hub = new MemoryHub();
+            foreach (var lv in DirVectors()["listing_invalid"].AsArray)
+            {
+                var l = lv.AsObject;
+                string note = l["note"].AsString;
+                bool threw = false;
+                try
+                {
+                    var host = new Host(new HostOptions
+                    {
+                        App = "dir-vectors", Bus = hub.Factory, Loop = new AtyhaLoop(), OnOffer = o => Task.FromResult(OfferReply.Answer("x")),
+                        Listed = new ListingOptions
+                        {
+                            Name = l["name"].AsString, Players = (int)l["players"].AsNumber, Max = (int)l["max"].AsNumber,
+                            Pow = (int)l["pow"].AsNumber, DirBus = hub.DirFactory,
+                        },
+                    });
+                    host.Close();
+                }
+                catch (ArgumentException) { threw = true; }
+                True(threw, "listing refused: " + note);
+            }
+        });
+        Test("directory vectors: every scenario through the lister", () =>
+        {
+            var scenarios = DirVectors()["scenarios"].AsArray;
+            True(scenarios.Count > 0, "there are scenarios");
+            foreach (var sv in scenarios)
+            {
+                var sc = sv.AsObject;
+                try { RunScenario(sc); }
+                catch (Exception e) { throw new Exception("scenario \"" + sc["name"].AsString + "\": " + e.Message, e); }
+            }
+        });
+    }
+
+    static void DirectoryTests()
+    {
+        Test("directory: topic, messages and proof of work of the vectors", () =>
+        {
+            var d = JsonObject.Parse(File.ReadAllText(FindUp("vectors/atyha-v1.json")))["directory"].AsObject;
+            string app = d["app"].AsString;
+            Eq(d["dirtopic"].AsString, Atyha.Directory.TopicOf(app), "dirtopic");
+            var msgs = d["messages"].AsArray;
+            Eq(msgs[0].AsString, Atyha.Directory.RoomJson("HK4M7TRW", "Sala do Gustavo", 1, 2, false), "room message");
+            Eq(msgs[1].AsString, Atyha.Directory.GoneJson("HK4M7TRW"), "gone message");
+            Eq(msgs[2].AsString, Atyha.Directory.LsJson(), "ls message");
+            var pow = d["pow"].AsObject;
+            var tags = (JsonArray)pow["tags"];
+            string pk = pow["pubkey"].AsString, content = pow["content"].AsString, id = pow["id"].AsString;
+            long created = (long)pow["created_at"].AsNumber;
+            Eq(id, Pow.EventId(pk, created, 21490, tags, content), "event id");
+            Eq("16", ((JsonArray)tags[1])[2].AsString, "target tag");
+            Eq("16", pow["bits"].AsNumber.ToString(), "bits");
+            Eq("16868", ((JsonArray)tags[1])[1].AsString, "nonce tag");
+            Eq(id, Pow.Mine(pk, created, d["dirtopic"].AsString, content, 16, out long nonce), "mined id");
+            True(nonce == 16868, "smallest nonce from 0 is 16868, got " + nonce);
+            Eq("16", Pow.LeadingZeroBits(id).ToString(), "leading zero bits of the id");
+            var below = d["pow_below"].AsObject;
+            Eq("1", Pow.LeadingZeroBits(below["id"].AsString).ToString(), "pow_below bits");
+            Eq("0", Pow.LeadingZeroBits("ffff").ToString(), "no zero bits");
+            Eq("15", Pow.LeadingZeroBits("0001").ToString(), "0001 has 15");
+            Eq("4", Pow.LeadingZeroBits("0f").ToString(), "0f has 4");
+            Eq("0", Pow.LeadingZeroBits("zz").ToString(), "not hex");
+            Eq("16", Pow.LeadingZeroBits(H(id)).ToString(), "bytes overload");
+        });
+        Test("directory: a pow_below event is refused at minimum 16 bits", () =>
+        {
+            var d = JsonObject.Parse(File.ReadAllText(FindUp("vectors/atyha-v1.json")))["directory"].AsObject;
+            var pow = d["pow"].AsObject;
+            var (lister, fake, loop, clock) = ListerFixture(minPow: 16);
+            fake.Deliver(d["messages"].AsArray[0].AsString, pow["pubkey"].AsString, clock.Now.ToUnixTimeSeconds(), d["pow_below"].AsObject["id"].AsString);
+            True(lister.Rooms.Count == 0, "1 bit is refused");
+            fake.Deliver(d["messages"].AsArray[0].AsString, pow["pubkey"].AsString, clock.Now.ToUnixTimeSeconds(), pow["id"].AsString);
+            True(lister.Rooms.Count == 1, "16 bits is listed");
+            lister.Dispose();
+        });
+        Test("directory: strict parse of valid and invalid messages", () =>
+        {
+            string Room(string code = "HK4M7TRW", string name = "Sala", string n = "1", string max = "2", string pw = "false", string v = "1", string t = "room")
+                => "{\"v\":" + v + ",\"t\":\"" + t + "\",\"code\":\"" + code + "\",\"name\":\"" + name + "\",\"n\":" + n + ",\"max\":" + max + ",\"pw\":" + pw + "}";
+            True(Atyha.Directory.ParseMessage(Room()) != null, "a valid room");
+            var m = Atyha.Directory.ParseMessage(Room(name: "", n: "0", max: "255"));
+            True(m != null && m.Name == "" && m.N == 0 && m.Max == 255, "empty name, 0 players, max 255");
+            True(Atyha.Directory.ParseMessage(Room(n: "2", max: "2", pw: "true")).Pw, "full and with a password");
+            True(Atyha.Directory.ParseMessage(Room(name: Emoji(32))) != null, "32 emoji are 32 code points");
+            True(Atyha.Directory.ParseMessage("{\"v\":1,\"t\":\"ls\",\"extra\":[1]}") != null, "ls with an unknown field");
+            True(Atyha.Directory.ParseMessage("{\"t\":\"room\",\"v\":1,\"pw\":false,\"max\":2,\"n\":1,\"name\":\"x\",\"code\":\"HK4M7TRW\",\"x\":0}") != null, "any order");
+            True(Atyha.Directory.ParseMessage("{\"v\":1,\"t\":\"gone\",\"code\":\"HK4M7TRW\"}") != null, "gone");
+            var bad = new[]
+            {
+                Room(code: "hk4m7trw"), Room(code: "HK4M-7TRW"), Room(code: "HK4M7TR"), Room(code: "HK4M7TRWW"),
+                Room(code: "HK4M7TRI"), Room(code: "HK4M7TR0"),
+                Room(n: "3"), Room(max: "0"), Room(max: "256"), Room(max: "1.5"), Room(n: "-1"), Room(n: "1.5"),
+                Room(n: "\"1\""), Room(pw: "1"), Room(pw: "\"false\""), Room(pw: "null"),
+                Room(name: "a\\u0007b"), Room(name: "a\\nb"), Room(name: new string('a', 33)),
+                Room(name: Emoji(33)), Room(name: "\\ud83d"),
+                Room(v: "2"), Room(v: "\"1\""), Room(t: "join"), Room(t: "Room"),
+                "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":1,\"max\":2}",
+                "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":1,\"pw\":false}",
+                "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"n\":1,\"max\":2,\"pw\":false}",
+                "{\"v\":1,\"t\":\"gone\",\"code\":\"HK4M7TR\"}", "{\"v\":1,\"t\":\"gone\"}",
+                "{\"v\":1,\"t\":\"ls\"", "[1]", "null", "", "{\"v\":true,\"t\":\"ls\"}",
+            };
+            foreach (var text in bad) True(Atyha.Directory.ParseMessage(text) == null, "refused: " + text);
+            True(!Atyha.Directory.IsValidName("a\u0085b"), "C1 control refused");
+            True(Atyha.Directory.IsValidName("Sala do Gustavo é✓"), "accents and check mark allowed");
+        });
+        Test("directory: the writers emit the spec's compact fields in order", () =>
+        {
+            Eq("{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"a \\\"q\\\"\",\"n\":0,\"max\":4,\"pw\":true}",
+                Atyha.Directory.RoomJson("HK4M7TRW", "a \"q\"", 0, 4, true), "room");
+            Eq("{\"v\":1,\"t\":\"gone\",\"code\":\"HK4M7TRW\"}", Atyha.Directory.GoneJson("HK4M7TRW"), "gone");
+            Eq("{\"v\":1,\"t\":\"ls\"}", Atyha.Directory.LsJson(), "ls");
+            Eq("333187bbf95aae105041094b416a3b9d2f65d153c05482c9051e9fe098754d3d", Atyha.Directory.TopicOf("ngspades"), "topic");
+            True(Atyha.Directory.TopicOf("ngspades") != Protocol.Topic("ngspades", "HK4M7TRW"), "not a room topic");
+            bool threw = false;
+            try { Atyha.Directory.TopicOf(""); } catch (ArgumentException) { threw = true; }
+            True(threw, "empty app refused");
+        });
+        Test("directory: lister, first seen wins and gone only from the same key", () =>
+        {
+            int changes = 0;
+            var (lister, f, loop, c) = ListerFixture(onChange: () => changes++);
+            RoomEv(f, c, PubkeyOf(1), "HK4M7TRW", "first", 1, 4, false, 8, 1);
+            RoomEv(f, c, PubkeyOf(2), "HK4M7TRW", "impostor", 2, 4, false, 12, 2);
+            Eq("first", lister.Rooms[0].Name, "first seen wins");
+            Eq("1", lister.Rooms[0].Players.ToString(), "players of the first");
+            RoomEv(f, c, PubkeyOf(1), "HK4M7TRW", "renamed", 3, 4, true, 9, 3);
+            var e = lister.Rooms[0];
+            Eq("renamed", e.Name, "same key replaces");
+            Eq("3", e.Players.ToString(), "players replaced");
+            True(e.Password && e.Pow == 9, "pw and pow replaced");
+            f.Deliver(Atyha.Directory.GoneJson("HK4M7TRW"), PubkeyOf(2), c.Now.ToUnixTimeSeconds(), IdWithBits(8, 4));
+            Eq("1", lister.Rooms.Count.ToString(), "gone from another key is ignored");
+            f.Deliver(Atyha.Directory.GoneJson("HK4M7TRW"), PubkeyOf(1), c.Now.ToUnixTimeSeconds(), IdWithBits(8, 5));
+            Eq("0", lister.Rooms.Count.ToString(), "gone from the same key removes it");
+            True(changes >= 3, "OnChange ran for the changes, " + changes);
+            lister.Dispose();
+        });
+        Test("directory: lister, the minimum pow, skew and the ask", () =>
+        {
+            var (lister, f, loop, c) = ListerFixture(minPow: 8);
+            RoomEv(f, c, PubkeyOf(1), "HK4M7TRW", "low", 1, 2, false, 7, 1);
+            True(lister.Rooms.Count == 0, "7 bits under a minimum of 8");
+            RoomEv(f, c, PubkeyOf(1), "HK4M7TRW", "ok", 1, 2, false, 8, 2);
+            True(lister.Rooms.Count == 1, "8 bits");
+            RoomEv(f, c, PubkeyOf(1), "HK4M7TRX", "late", 1, 2, false, 8, 3, c.Now.ToUnixTimeSeconds() - 61);
+            RoomEv(f, c, PubkeyOf(1), "HK4M7TRY", "early", 1, 2, false, 8, 4, c.Now.ToUnixTimeSeconds() + 61);
+            True(lister.Rooms.Count == 1, "created_at 61 s off is refused");
+            RoomEv(f, c, PubkeyOf(1), "HK4M7TRY", "near", 1, 2, false, 8, 5, c.Now.ToUnixTimeSeconds() - 59);
+            True(lister.Rooms.Count == 2, "59 s is fine");
+            True(f.Published.Count == 0, "nothing sent before the subscription is ready");
+            f.H.Ready();
+            True(f.Published.Count == 1 && f.Published[0].content == Atyha.Directory.LsJson() && f.Published[0].pow == 0, "ls when ready");
+            lister.Dispose();
+            loop.Update();
+            True(f.Closed, "dispose closes the subscription");
+        });
+        Test("directory: lister, expiry 75 s after the last room", () =>
+        {
+            var (lister, f, loop, c) = ListerFixture();
+            RoomEv(f, c, PubkeyOf(1), "HK4M7TRW", "a", 1, 2, false, 8, 1);
+            c.Now = c.Now.AddSeconds(74);
+            True(lister.Rooms.Count == 1, "at 74 s it is listed");
+            c.Now = c.Now.AddSeconds(1);
+            True(lister.Rooms.Count == 0, "at 75 s it is gone");
+            RoomEv(f, c, PubkeyOf(1), "HK4M7TRW", "b", 1, 2, false, 8, 2);
+            c.Now = c.Now.AddSeconds(60);
+            RoomEv(f, c, PubkeyOf(1), "HK4M7TRW", "b", 1, 2, false, 8, 3);
+            c.Now = c.Now.AddSeconds(74);
+            True(lister.Rooms.Count == 1, "a new room at 60 s extends the life");
+            c.Now = c.Now.AddSeconds(1);
+            True(lister.Rooms.Count == 0, "and ends 75 s after it");
+            RoomEv(f, c, PubkeyOf(2), "HK4M7TRW", "other", 1, 2, false, 8, 4);
+            True(lister.Rooms.Count == 1, "an expired code is free for another key");
+            lister.Dispose();
+        });
+        Test("directory: lister, at most 4 per key", () =>
+        {
+            var (lister, f, loop, c) = ListerFixture();
+            for (int i = 0; i < 5; i++) RoomEv(f, c, PubkeyOf(1), CodeOf(i), "r" + i, 1, 2, false, 8, i + 1);
+            Eq("4", lister.Rooms.Count.ToString(), "the fifth is ignored");
+            lister.Dispose();
+        });
+        Test("directory: lister, 256 entries; eviction only by a higher pow", () =>
+        {
+            var (lister, f, loop, c) = ListerFixture();
+            for (int i = 0; i < 256; i++) RoomEv(f, c, PubkeyOf(i / 4), CodeOf(i), "r", 1, 2, false, 8, i + 1);
+            Eq("256", lister.Rooms.Count.ToString(), "full");
+            RoomEv(f, c, PubkeyOf(100), CodeOf(300), "same pow", 1, 2, false, 8, 400);
+            Eq("256", lister.Rooms.Count.ToString(), "an equal pow does not evict");
+            True(!Array.Exists(lister.Rooms.ToArray(), e => e.Code == CodeOf(300)), "the newcomer is ignored");
+            RoomEv(f, c, PubkeyOf(100), CodeOf(300), "more pow", 1, 2, false, 9, 401);
+            var rooms = lister.Rooms;
+            Eq("256", rooms.Count.ToString(), "still 256");
+            True(Array.Exists(rooms.ToArray(), e => e.Code == CodeOf(300) && e.Pow == 9), "the higher pow is in");
+            Eq("255", rooms.Count(e => e.Pow == 8).ToString(), "one of the pow 8 entries went");
+            lister.Dispose();
+        });
+        Test("directory: lister, eviction takes the oldest of the weakest, a refresh counts as new", () =>
+        {
+            var (lister, f, loop, c) = ListerFixture();
+            for (int i = 0; i < 256; i++) RoomEv(f, c, PubkeyOf(i / 4), CodeOf(i), "r", 1, 2, false, 8, i + 1);
+            c.Now = c.Now.AddSeconds(1);
+            RoomEv(f, c, PubkeyOf(0), CodeOf(0), "refreshed", 1, 2, false, 8, 900); // the first entry is now the newest
+            RoomEv(f, c, PubkeyOf(100), CodeOf(300), "more", 1, 2, false, 9, 901);
+            var rooms = lister.Rooms;
+            Eq("256", rooms.Count.ToString(), "still 256");
+            True(rooms.Any(r => r.Code == CodeOf(0)), "the refreshed entry stays");
+            // every other entry shares the same time and proof: the tie goes to the smallest code in byte order
+            var victim = Enumerable.Range(1, 255).Select(CodeOf).OrderBy(x => x, StringComparer.Ordinal).First();
+            True(!rooms.Any(r => r.Code == victim), "the smallest code of the oldest weakest went");
+            lister.Dispose();
+        });
+        Test("directory: lister, MinPow is 1 to 40 and the listing defaults", () =>
+        {
+            foreach (int bad in new[] { 0, 41 })
+            {
+                bool threw = false;
+                try { Atyha.Directory.List(new ListOptions { App = "dir-test", MinPow = bad, Loop = new AtyhaLoop(), Bus = (t, h, l) => new FakeDir() }); }
+                catch (ArgumentException) { threw = true; }
+                True(threw, "MinPow " + bad + " refused");
+            }
+            Eq("16", new ListOptions().MinPow.ToString(), "lister default");
+            var lo = new ListingOptions();
+            Eq("", lo.Name, "name default");
+            Eq("1", lo.Players.ToString(), "players default");
+            Eq("18", lo.Pow.ToString(), "pow default");
+            True(lo.Password == null, "password default: from the room");
+            bool threw2 = false;
+            try { Atyha.Directory.CheckListing("", 0, 0, 18); } catch (ArgumentException) { threw2 = true; }
+            True(threw2, "max is required");
+        });
+        Test("directory: messages and proof of work, the nostr bus (fake relay)", () =>
+        {
+            var relay = new FakeRelayFactory();
+            var loop = new AtyhaLoop();
+            var got = new List<(string content, EventInfo info)>();
+            var handlers = new DirHandlers { Message = (c, i) => got.Add((c, i)) };
+            bool ready = false;
+            handlers.Ready = () => ready = true;
+            var dirTopic = Atyha.Directory.TopicOf("relay-test");
+            var bus = Nostr.DirBus(new NostrOptions { Relays = new[] { "wss://relay.test" }, WebSockets = relay })(dirTopic, handlers, loop);
+            PumpUntil(loop, () => relay.Sockets.Count == 1);
+            var sock = relay.Sockets[0];
+            sock.H.OnOpen();
+            PumpUntil(loop, () => sock.Sent.Count == 1);
+            var req = JsonValue.Parse(sock.Sent[0]).AsArray;
+            string sub = req[1].AsString;
+            sock.H.OnMessage("[\"EOSE\",\"" + sub + "\"]");
+            PumpUntil(loop, () => ready);
+            // our own room: mined, signed, with its nonce tag
+            bus.Publish(Atyha.Directory.RoomJson("HK4M7TRW", "mine", 1, 2, false), 8);
+            PumpUntil(loop, () => sock.Sent.Count == 2);
+            var ev = ((JsonArray)JsonValue.Parse(sock.Sent[1]))[1].AsObject;
+            var tags = (JsonArray)ev["tags"];
+            Eq("x", ((JsonArray)tags[0])[0].AsString, "x tag first");
+            Eq("nonce", ((JsonArray)tags[1])[0].AsString, "nonce tag");
+            Eq("8", ((JsonArray)tags[1])[2].AsString, "target");
+            var id = ev["id"].AsString;
+            Eq(id, Atyha.Pow.EventId(ev["pubkey"].AsString, (long)ev["created_at"].AsNumber, 21490, tags, ev["content"].AsString), "id is the NIP-01 id");
+            True(Atyha.Pow.LeadingZeroBits(id) >= 8, "mined to 8 bits");
+            True(Schnorr.Verify(Bytes.FromHex(ev["pubkey"].AsString), Bytes.FromHex(id), Bytes.FromHex(ev["sig"].AsString)), "signed");
+            // an ls from a stranger: content and pow 0
+            var stranger = Schnorr.NewSecretKey();
+            string spk = Bytes.ToHex(Schnorr.PublicKey(stranger));
+            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var noTags = new JsonArray { new JsonArray { "x", dirTopic } };
+            var good = Nostr.SignEvent(stranger, spk, now, 21490, noTags, Atyha.Directory.LsJson());
+            sock.H.OnMessage("[\"EVENT\",\"" + sub + "\"," + JsonWriter.Write(good) + "]");
+            PumpUntil(loop, () => got.Count == 1);
+            Eq(Atyha.Directory.LsJson(), got[0].content, "content");
+            Eq(spk, got[0].info.Pubkey, "pubkey");
+            Eq(good["id"].AsString, got[0].info.Id, "id");
+            // a room mined by a stranger, to 8 bits
+            var roomText = Atyha.Directory.RoomJson("HK4M7TRX", "theirs", 0, 3, true);
+            var sTags = new JsonArray { new JsonArray { "x", dirTopic } };
+            var mined = Atyha.Pow.Mine(spk, now, dirTopic, roomText, 8, out long nonce);
+            var rTags = new JsonArray { new JsonArray { "x", dirTopic }, new JsonArray { "nonce", nonce.ToString(), "8" } };
+            var room = Nostr.SignEvent(stranger, spk, now, 21490, rTags, roomText);
+            Eq(mined, room["id"].AsString, "same id as the miner");
+            sock.H.OnMessage("[\"EVENT\",\"" + sub + "\"," + JsonWriter.Write(room) + "]");
+            PumpUntil(loop, () => got.Count == 2);
+            True(got[1].info.Pow >= 8 && got[1].content == roomText, "room heard with its pow");
+            // refused: an id that is not the event's, a forged signature, our own echo, an old event
+            var mismatch = Nostr.SignEvent(stranger, spk, now, 21490, noTags, "{\"v\":1,\"t\":\"ls\"}");
+            var changed = JsonObject.Parse(JsonWriter.Write(mismatch));
+            changed["content"] = "{\"v\":1,\"t\":\"ls\"} ";
+            sock.H.OnMessage("[\"EVENT\",\"" + sub + "\"," + JsonWriter.Write(changed) + "]");
+            var forged = JsonObject.Parse(JsonWriter.Write(Nostr.SignEvent(stranger, spk, now, 21490, noTags, "{\"v\":1,\"t\":\"ls\"}  ")));
+            forged["sig"] = room["sig"];
+            sock.H.OnMessage("[\"EVENT\",\"" + sub + "\"," + JsonWriter.Write(forged) + "]");
+            var echo = JsonObject.Parse(sock.Sent[1].Substring(sock.Sent[1].IndexOf('{')).TrimEnd(']'));
+            sock.H.OnMessage("[\"EVENT\",\"" + sub + "\"," + JsonWriter.Write(echo) + "]");
+            var old = Nostr.SignEvent(stranger, spk, now - 100, 21490, noTags, "{\"v\":1,\"t\":\"ls\"}   ");
+            sock.H.OnMessage("[\"EVENT\",\"" + sub + "\"," + JsonWriter.Write(old) + "]");
+            var last = Nostr.SignEvent(stranger, spk, now, 21490, noTags, Atyha.Directory.GoneJson("HK4M7TRX"));
+            sock.H.OnMessage("[\"EVENT\",\"" + sub + "\"," + JsonWriter.Write(last) + "]");
+            PumpUntil(loop, () => got.Count == 3);
+            Eq(Atyha.Directory.GoneJson("HK4M7TRX"), got[2].content, "only the valid last event got through");
+            bus.Close();
+            PumpUntil(loop, () => sock.Closed);
+        });
+        TestAsync("directory: a listed host shows up, changes, and goes on close (memory hub)", async () =>
+        {
+            var hub = new MemoryHub();
+            var app = "dir-e2e";
+            using (var lister = Atyha.Directory.List(new ListOptions { App = app, MinPow = 8, Bus = hub.DirFactory }))
+            {
+                var host = new Host(new HostOptions
+                {
+                    App = app, Bus = hub.Factory, Password = "",
+                    Listed = new ListingOptions { Name = "Sala", Max = 4, Players = 1, Pow = 8, DirBus = hub.DirFactory },
+                    OnOffer = o => Task.FromResult(OfferReply.Answer("x")),
+                });
+                await WaitFor(() => lister.Rooms.Any(r => r.Code == host.Code), "the room is listed");
+                var e = lister.Rooms.Single(r => r.Code == host.Code);
+                Eq("Sala", e.Name, "name");
+                Eq("1", e.Players.ToString(), "players");
+                Eq("4", e.Max.ToString(), "max");
+                True(!e.Password && e.Pow >= 8, "pw false, pow at least 8");
+                host.SetListing("Sala 2", 3, 4);
+                await WaitFor(() => lister.Rooms.Any(r => r.Code == host.Code && r.Name == "Sala 2" && r.Players == 3), "the change is listed");
+                bool refused = false;
+                try { host.SetListing(new string('a', 33), 0, 4); } catch (ArgumentException) { refused = true; }
+                True(refused, "a 33 code point name is refused");
+                host.Close();
+                await WaitFor(() => !lister.Rooms.Any(r => r.Code == host.Code), "the room is gone after close");
+            }
+            var quiet = new Host(new HostOptions { App = app, Bus = hub.Factory, OnOffer = o => Task.FromResult(OfferReply.Answer("x")) });
+            bool any = false;
+            using (var lister = Atyha.Directory.List(new ListOptions { App = app, MinPow = 8, Bus = hub.DirFactory }))
+            {
+                await Task.Delay(300);
+                any = lister.Rooms.Any(r => r.Code == quiet.Code);
+            }
+            quiet.Close();
+            True(!any, "a room that is not listed does not show");
+        });
+    }
+
+    static void PumpUntil(AtyhaLoop loop, Func<bool> done, int timeoutMs = 5000)
+    {
+        var sw = Stopwatch.StartNew();
+        while (!done())
+        {
+            loop.Update();
+            if (sw.ElapsedMilliseconds > timeoutMs) throw new Exception("timed out");
+            Thread.Sleep(1);
+        }
+    }
+
+    static async Task WaitFor(Func<bool> done, string what, int timeoutMs = 8000)
+    {
+        var sw = Stopwatch.StartNew();
+        while (!done())
+        {
+            if (sw.ElapsedMilliseconds > timeoutMs) throw new Exception("timed out: " + what);
+            await Task.Delay(20);
+        }
+    }
+
+    /// <summary>a relay that records what the bus sends and lets the test speak as the relay</summary>
+    sealed class FakeRelayFactory : IWebSocketFactory
+    {
+        public sealed class Sock : IWebSocket
+        {
+            public IWebSocketHandler H;
+            public readonly List<string> Sent = new List<string>();
+            public bool Closed;
+            public bool IsOpen { get { return true; } }
+            public void Send(string text) { Sent.Add(text); }
+            public void Close() { Closed = true; }
+        }
+
+        public readonly List<Sock> Sockets = new List<Sock>();
+
+        public IWebSocket Connect(string url, IWebSocketHandler handler)
+        {
+            var s = new Sock { H = handler };
+            Sockets.Add(s);
+            return s;
+        }
     }
 }

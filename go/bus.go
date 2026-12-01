@@ -1,6 +1,7 @@
 package atyha
 
 import (
+	"context"
 	"sync"
 	"time"
 )
@@ -99,4 +100,140 @@ func (b *memBus) Close() {
 	b.closed = true
 	b.mu.Unlock()
 	b.close()
+}
+
+// ---- the raw bus of the directory (spec section 11) ----
+
+// EventInfo describes a received directory event. Pow is the number of
+// leading zero bits of ID, counted after checking that ID is the event's
+// NIP-01 id.
+type EventInfo struct {
+	ID        string
+	Pubkey    string
+	CreatedAt int64
+	Pow       int
+}
+
+// DirBus carries directory messages: the text of a message, and the proof
+// of work it must carry (0 for none, as with ls).
+type DirBus interface {
+	// Publish returns at once; the event is mined in the background, so the
+	// caller never waits for the proof of work.
+	Publish(text string, pow int)
+	// Close ends the subscription. Events still being mined are sent first
+	// (for a bounded time), so a gone sent just before Close arrives.
+	Close()
+}
+
+// DirBusHandlers are called by a DirBus, from its own goroutines.
+type DirBusHandlers struct {
+	// Message is a new event of the topic (not one this bus published).
+	Message func(text string, ev EventInfo)
+	// Ready: as BusHandlers.Ready.
+	Ready func()
+	// Log: as BusHandlers.Log. May be nil.
+	Log func(relay, what string)
+}
+
+// DirBusFactory opens a DirBus on a topic.
+type DirBusFactory func(topic string, h DirBusHandlers) (DirBus, error)
+
+// DirMemoryHub returns a factory of in-memory directory buses, the raw
+// counterpart of MemoryHub: each publish builds the same unsigned NIP-01
+// event (same id, same mined nonce) as the Nostr bus would, and every other
+// bus of the hub receives it. For tests, so proof of work is exercised
+// without relays.
+func DirMemoryHub() DirBusFactory {
+	var mu sync.Mutex
+	members := map[*memDirBus]bool{}
+	return func(topic string, h DirBusHandlers) (DirBus, error) {
+		ctx, cancel := context.WithCancel(context.Background())
+		b := &memDirBus{topic: topic, h: h, pubkey: NewSigner().Pubkey, ctx: ctx, cancel: cancel}
+		b.send = func(text string, pow int) {
+			createdAt := time.Now().Unix()
+			tags, ok := mineTags(ctx, b.pubkey, createdAt, [][]string{{"x", topic}}, text, pow)
+			if !ok {
+				return
+			}
+			id := EventID(b.pubkey, createdAt, Kind, tags, text)
+			info := EventInfo{ID: id, Pubkey: b.pubkey, CreatedAt: createdAt, Pow: LeadingZeroBits(id)}
+			mu.Lock()
+			var to []*memDirBus
+			for o := range members {
+				if o != b && o.topic == topic {
+					to = append(to, o)
+				}
+			}
+			mu.Unlock()
+			for _, o := range to {
+				o := o
+				time.AfterFunc(time.Millisecond, func() { o.deliver(text, info) })
+			}
+		}
+		b.stop = func() {
+			mu.Lock()
+			delete(members, b)
+			mu.Unlock()
+		}
+		mu.Lock()
+		members[b] = true
+		mu.Unlock()
+		go func() {
+			if h.Ready != nil {
+				h.Ready()
+			}
+		}()
+		return b, nil
+	}
+}
+
+type memDirBus struct {
+	topic  string
+	h      DirBusHandlers
+	pubkey string
+	ctx    context.Context
+	cancel context.CancelFunc
+	send   func(text string, pow int)
+	stop   func()
+
+	mu      sync.Mutex
+	closed  bool
+	pending sync.WaitGroup
+}
+
+func (b *memDirBus) deliver(text string, ev EventInfo) {
+	b.mu.Lock()
+	closed := b.closed
+	b.mu.Unlock()
+	if !closed && b.h.Message != nil {
+		b.h.Message(text, ev)
+	}
+}
+
+func (b *memDirBus) Publish(text string, pow int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed {
+		return
+	}
+	b.pending.Add(1)
+	go func() {
+		defer b.pending.Done()
+		b.send(text, pow)
+	}()
+}
+
+func (b *memDirBus) Close() {
+	b.mu.Lock()
+	if b.closed {
+		b.mu.Unlock()
+		return
+	}
+	b.closed = true
+	b.mu.Unlock()
+	go func() {
+		b.pending.Wait()
+		b.stop()
+		b.cancel()
+	}()
 }

@@ -203,5 +203,4662 @@
       "text": "",
       "canonical": null
     }
-  ]
+  ],
+  "directory": {
+    "app": "ngspades",
+    "dirtopic": "333187bbf95aae105041094b416a3b9d2f65d153c05482c9051e9fe098754d3d",
+    "messages": [
+      "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"Sala do Gustavo\",\"n\":1,\"max\":2,\"pw\":false}",
+      "{\"v\":1,\"t\":\"gone\",\"code\":\"HK4M7TRW\"}",
+      "{\"v\":1,\"t\":\"ls\"}"
+    ],
+    "note": "event id = hex(sha256(utf8(json([0, pubkey, created_at, kind, tags, content])))) as in NIP-01; pow is the count of leading zero bits of the id; nonce is the smallest counter from 0 that reaches the target",
+    "pow": {
+      "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      "created_at": 1764547200,
+      "kind": 21490,
+      "tags": [
+        [
+          "x",
+          "333187bbf95aae105041094b416a3b9d2f65d153c05482c9051e9fe098754d3d"
+        ],
+        [
+          "nonce",
+          "16868",
+          "16"
+        ]
+      ],
+      "content": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"Sala do Gustavo\",\"n\":1,\"max\":2,\"pw\":false}",
+      "id": "0000a772581eee707700965b4658fa38738e83a892f373980819738d4b15124d",
+      "bits": 16,
+      "target": 16,
+      "nonce": 16868
+    },
+    "pow_below": {
+      "tags": [
+        [
+          "x",
+          "333187bbf95aae105041094b416a3b9d2f65d153c05482c9051e9fe098754d3d"
+        ],
+        [
+          "nonce",
+          "0",
+          "16"
+        ]
+      ],
+      "id": "657a3f7ba783900bd003c0957b15dcf8df457cd9a4ba967afa759b42fc9302b5",
+      "bits": 1
+    },
+    "parse": [
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": true,
+        "note": "plain room"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": true,
+        "note": "empty name"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": true,
+        "note": "32 code points"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": true,
+        "note": "32 emoji are 32 code points"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "33 code points"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "33 emoji"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"a\\u0007b\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "control character U+0007"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"ab\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "control character U+007F"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"ab\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "control character U+0085"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"ação ✓\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": true,
+        "note": "non-ASCII name"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"hk4m7trw\",\"name\":\"x\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "lower case code"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M-7TRW\",\"name\":\"x\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "code with a dash"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TR\",\"name\":\"x\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "7 symbols"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW9\",\"name\":\"x\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "9 symbols"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TR0\",\"name\":\"x\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "symbol outside the alphabet"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":0,\"max\":1,\"pw\":false}",
+        "valid": true,
+        "note": "empty room"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":2,\"max\":2,\"pw\":false}",
+        "valid": true,
+        "note": "full room"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":3,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "n above max"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":-1,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "negative n"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":1,\"max\":0,\"pw\":false}",
+        "valid": false,
+        "note": "max 0"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":255,\"max\":255,\"pw\":false}",
+        "valid": true,
+        "note": "max 255"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":1,\"max\":256,\"pw\":false}",
+        "valid": false,
+        "note": "max 256"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":1.5,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "fractional n"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":\"1\",\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "n as string"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":null,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "n null"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":1,\"max\":2,\"pw\":0}",
+        "valid": false,
+        "note": "pw as number"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":1,\"max\":2,\"pw\":\"true\"}",
+        "valid": false,
+        "note": "pw as string"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":1,\"max\":2,\"pw\":true}",
+        "valid": true,
+        "note": "password room"
+      },
+      {
+        "text": "{\"v\":2,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "wrong version"
+      },
+      {
+        "text": "{\"v\":\"1\",\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "version as string"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"rooms\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "unknown type"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":1,\"max\":2,\"pw\":false,\"extra\":1}",
+        "valid": true,
+        "note": "unknown fields are ignored"
+      },
+      {
+        "text": "{\"pw\":false,\"max\":2,\"n\":1,\"name\":\"x\",\"code\":\"HK4M7TRW\",\"t\":\"room\",\"v\":1}",
+        "valid": true,
+        "note": "any field order"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":1.0,\"max\":2e0,\"pw\":false}",
+        "valid": true,
+        "note": "integer values spelled 1.0 and 2e0"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"x\",\"n\":1,\"max\":2}",
+        "valid": false,
+        "note": "missing pw"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "missing name"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"name\":\"x\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "missing code"
+      },
+      {
+        "text": "{\"v\":1.0,\"t\":\"ls\"}",
+        "valid": true,
+        "note": "version spelled 1.0"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"\\ud800\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "lone high surrogate in the name"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"\\udc00x\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": false,
+        "note": "lone low surrogate in the name"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"room\",\"code\":\"HK4M7TRW\",\"name\":\"\\ud83d\\ude00\",\"n\":1,\"max\":2,\"pw\":false}",
+        "valid": true,
+        "note": "a surrogate pair is one code point"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"gone\",\"code\":\"HK4M7TRW\"}",
+        "valid": true,
+        "note": "gone"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"gone\",\"code\":\"HK4M7TRW\",\"extra\":true}",
+        "valid": true,
+        "note": "gone with an unknown field"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"gone\"}",
+        "valid": false,
+        "note": "gone without code"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"gone\",\"code\":\"hk4m7trw\"}",
+        "valid": false,
+        "note": "gone with a lower case code"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"ls\"}",
+        "valid": true,
+        "note": "ls"
+      },
+      {
+        "text": "{\"v\":1,\"t\":\"ls\",\"code\":\"HK4M7TRW\"}",
+        "valid": true,
+        "note": "ls with an unknown field"
+      },
+      {
+        "text": "{\"v\":1}",
+        "valid": false,
+        "note": "no type"
+      },
+      {
+        "text": "[]",
+        "valid": false,
+        "note": "an array"
+      },
+      {
+        "text": "\"room\"",
+        "valid": false,
+        "note": "a string"
+      },
+      {
+        "text": "not json",
+        "valid": false,
+        "note": "not JSON"
+      },
+      {
+        "text": "",
+        "valid": false,
+        "note": "empty"
+      }
+    ],
+    "listing_valid": [
+      {
+        "name": "",
+        "players": 0,
+        "max": 1,
+        "pow": 1
+      },
+      {
+        "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "players": 255,
+        "max": 255,
+        "pow": 40
+      },
+      {
+        "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+        "players": 1,
+        "max": 2,
+        "pow": 18
+      }
+    ],
+    "listing_invalid": [
+      {
+        "name": "x",
+        "players": 1,
+        "max": 0,
+        "pow": 18,
+        "note": "max 0"
+      },
+      {
+        "name": "x",
+        "players": 1,
+        "max": 256,
+        "pow": 18,
+        "note": "max 256"
+      },
+      {
+        "name": "x",
+        "players": 3,
+        "max": 2,
+        "pow": 18,
+        "note": "players above max"
+      },
+      {
+        "name": "x",
+        "players": -1,
+        "max": 2,
+        "pow": 18,
+        "note": "negative players"
+      },
+      {
+        "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "players": 1,
+        "max": 2,
+        "pow": 18,
+        "note": "name of 33 code points"
+      },
+      {
+        "name": "a\u0007",
+        "players": 1,
+        "max": 2,
+        "pow": 18,
+        "note": "name with a control character"
+      },
+      {
+        "name": "x",
+        "players": 1,
+        "max": 2,
+        "pow": 0,
+        "note": "pow 0"
+      },
+      {
+        "name": "x",
+        "players": 1,
+        "max": 2,
+        "pow": 41,
+        "note": "pow 41"
+      }
+    ],
+    "scenarios": [
+      {
+        "name": "first seen wins; the same key replaces; gone only from the same key",
+        "min_pow": 16,
+        "events": [
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAA\",\"name\":\"one\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 1000,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000002",
+            "pow": 20,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAA\",\"name\":\"evil\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 2000,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 17,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAA\",\"name\":\"uno\",\"n\":2,\"max\":2,\"pw\":true}"
+          },
+          {
+            "at": 3000,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000002",
+            "pow": 20,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"gone\",\"code\":\"AAAAAAAA\"}"
+          },
+          {
+            "at": 4000,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"gone\",\"code\":\"AAAAAAAA\"}"
+          },
+          {
+            "at": 5000,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000002",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAA\",\"name\":\"new owner\",\"n\":1,\"max\":2,\"pw\":false}"
+          }
+        ],
+        "checks": [
+          {
+            "at": 0,
+            "rooms": [
+              {
+                "code": "AAAAAAAA",
+                "name": "one",
+                "players": 1,
+                "max": 2,
+                "password": false,
+                "pow": 16
+              }
+            ]
+          },
+          {
+            "at": 1000,
+            "rooms": [
+              {
+                "code": "AAAAAAAA",
+                "name": "one",
+                "players": 1,
+                "max": 2,
+                "password": false,
+                "pow": 16
+              }
+            ]
+          },
+          {
+            "at": 2000,
+            "rooms": [
+              {
+                "code": "AAAAAAAA",
+                "name": "uno",
+                "players": 2,
+                "max": 2,
+                "password": true,
+                "pow": 17
+              }
+            ]
+          },
+          {
+            "at": 3000,
+            "rooms": [
+              {
+                "code": "AAAAAAAA",
+                "name": "uno",
+                "players": 2,
+                "max": 2,
+                "password": true,
+                "pow": 17
+              }
+            ]
+          },
+          {
+            "at": 4000,
+            "rooms": []
+          },
+          {
+            "at": 5000,
+            "rooms": [
+              {
+                "code": "AAAAAAAA",
+                "name": "new owner",
+                "players": 1,
+                "max": 2,
+                "password": false,
+                "pow": 16
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "proof of work minimum, clock skew of 60 s, gone needs its proof too",
+        "min_pow": 16,
+        "events": [
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 15,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"BBBBBBBB\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 61,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"CCCCCCCC\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": -61,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"DDDDDDDD\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 60,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"EEEEEEEE\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": -60,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"FFFFFFFF\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 100,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 15,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"gone\",\"code\":\"EEEEEEEE\"}"
+          }
+        ],
+        "checks": [
+          {
+            "at": 100,
+            "rooms": [
+              {
+                "code": "EEEEEEEE",
+                "name": "n",
+                "players": 1,
+                "max": 2,
+                "password": false,
+                "pow": 16
+              },
+              {
+                "code": "FFFFFFFF",
+                "name": "n",
+                "players": 1,
+                "max": 2,
+                "password": false,
+                "pow": 16
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "an entry lives 75 s from the last room; a new room from the same key refreshes it",
+        "min_pow": 16,
+        "events": [
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAA\",\"name\":\"old\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000002",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"BBBBBBBB\",\"name\":\"refreshed\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 50000,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000002",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"BBBBBBBB\",\"name\":\"refreshed\",\"n\":1,\"max\":2,\"pw\":false}"
+          }
+        ],
+        "checks": [
+          {
+            "at": 74999,
+            "rooms": [
+              {
+                "code": "AAAAAAAA",
+                "name": "old",
+                "players": 1,
+                "max": 2,
+                "password": false,
+                "pow": 16
+              },
+              {
+                "code": "BBBBBBBB",
+                "name": "refreshed",
+                "players": 1,
+                "max": 2,
+                "password": false,
+                "pow": 16
+              }
+            ]
+          },
+          {
+            "at": 75000,
+            "rooms": [
+              {
+                "code": "BBBBBBBB",
+                "name": "refreshed",
+                "players": 1,
+                "max": 2,
+                "password": false,
+                "pow": 16
+              }
+            ]
+          },
+          {
+            "at": 124999,
+            "rooms": [
+              {
+                "code": "BBBBBBBB",
+                "name": "refreshed",
+                "players": 1,
+                "max": 2,
+                "password": false,
+                "pow": 16
+              }
+            ]
+          },
+          {
+            "at": 125000,
+            "rooms": []
+          }
+        ]
+      },
+      {
+        "name": "a code whose entry expired can be taken by another key",
+        "min_pow": 16,
+        "events": [
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAA\",\"name\":\"first\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 75000,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000002",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAA\",\"name\":\"second\",\"n\":1,\"max\":2,\"pw\":false}"
+          }
+        ],
+        "checks": [
+          {
+            "at": 75000,
+            "rooms": [
+              {
+                "code": "AAAAAAAA",
+                "name": "second",
+                "players": 1,
+                "max": 2,
+                "password": false,
+                "pow": 16
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "at most 4 entries per key",
+        "min_pow": 16,
+        "events": [
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAA\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 1,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"BBBBBBBB\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 2,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"CCCCCCCC\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 3,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"DDDDDDDD\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 4,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 30,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"EEEEEEEE\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 5,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAA\",\"name\":\"updated\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 6,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000002",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"EEEEEEEE\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          }
+        ],
+        "checks": [
+          {
+            "at": 4,
+            "count": 4,
+            "has": [
+              "AAAAAAAA",
+              "BBBBBBBB",
+              "CCCCCCCC",
+              "DDDDDDDD"
+            ],
+            "missing": [
+              "EEEEEEEE"
+            ]
+          },
+          {
+            "at": 5,
+            "count": 4,
+            "rooms": [
+              {
+                "code": "AAAAAAAA",
+                "name": "updated",
+                "players": 1,
+                "max": 2,
+                "password": false,
+                "pow": 16
+              },
+              {
+                "code": "BBBBBBBB",
+                "name": "n",
+                "players": 1,
+                "max": 2,
+                "password": false,
+                "pow": 16
+              },
+              {
+                "code": "CCCCCCCC",
+                "name": "n",
+                "players": 1,
+                "max": 2,
+                "password": false,
+                "pow": 16
+              },
+              {
+                "code": "DDDDDDDD",
+                "name": "n",
+                "players": 1,
+                "max": 2,
+                "password": false,
+                "pow": 16
+              }
+            ]
+          },
+          {
+            "at": 6,
+            "count": 5,
+            "has": [
+              "EEEEEEEE"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "at most 256 entries: a new one needs strictly more proof than the weakest, and replaces the oldest of those",
+        "min_pow": 16,
+        "events": [
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAA\",\"name\":\"r0\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 1,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAB\",\"name\":\"r1\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 2,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAC\",\"name\":\"r2\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 3,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAD\",\"name\":\"r3\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 4,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000002",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAE\",\"name\":\"r4\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 5,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000002",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAF\",\"name\":\"r5\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 6,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000002",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAH\",\"name\":\"r6\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 7,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000002",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAJ\",\"name\":\"r7\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 8,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000003",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAK\",\"name\":\"r8\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 9,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000003",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAM\",\"name\":\"r9\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 10,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000003",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAN\",\"name\":\"r10\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 11,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000003",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAP\",\"name\":\"r11\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 12,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000004",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAR\",\"name\":\"r12\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 13,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000004",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAT\",\"name\":\"r13\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 14,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000004",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAU\",\"name\":\"r14\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 15,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000004",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAV\",\"name\":\"r15\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 16,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000005",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAW\",\"name\":\"r16\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 17,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000005",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAX\",\"name\":\"r17\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 18,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000005",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAY\",\"name\":\"r18\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 19,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000005",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAZ\",\"name\":\"r19\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 20,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000006",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAA3\",\"name\":\"r20\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 21,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000006",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAA4\",\"name\":\"r21\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 22,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000006",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAA5\",\"name\":\"r22\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 23,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000006",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAA7\",\"name\":\"r23\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 24,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000007",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAA9\",\"name\":\"r24\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 25,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000007",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABA\",\"name\":\"r25\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 26,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000007",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABB\",\"name\":\"r26\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 27,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000007",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABC\",\"name\":\"r27\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 28,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000008",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABD\",\"name\":\"r28\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 29,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000008",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABE\",\"name\":\"r29\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 30,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000008",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABF\",\"name\":\"r30\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 31,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000008",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABH\",\"name\":\"r31\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 32,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000009",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABJ\",\"name\":\"r32\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 33,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000009",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABK\",\"name\":\"r33\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 34,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000009",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABM\",\"name\":\"r34\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 35,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000009",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABN\",\"name\":\"r35\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 36,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABP\",\"name\":\"r36\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 37,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABR\",\"name\":\"r37\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 38,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABT\",\"name\":\"r38\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 39,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABU\",\"name\":\"r39\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 40,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABV\",\"name\":\"r40\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 41,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABW\",\"name\":\"r41\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 42,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABX\",\"name\":\"r42\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 43,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABY\",\"name\":\"r43\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 44,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABZ\",\"name\":\"r44\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 45,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAB3\",\"name\":\"r45\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 46,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAB4\",\"name\":\"r46\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 47,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAB5\",\"name\":\"r47\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 48,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAB7\",\"name\":\"r48\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 49,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAB9\",\"name\":\"r49\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 50,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACA\",\"name\":\"r50\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 51,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACB\",\"name\":\"r51\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 52,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACC\",\"name\":\"r52\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 53,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACD\",\"name\":\"r53\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 54,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACE\",\"name\":\"r54\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 55,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACF\",\"name\":\"r55\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 56,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACH\",\"name\":\"r56\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 57,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACJ\",\"name\":\"r57\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 58,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACK\",\"name\":\"r58\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 59,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACM\",\"name\":\"r59\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 60,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000010",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACN\",\"name\":\"r60\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 61,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000010",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACP\",\"name\":\"r61\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 62,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000010",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACR\",\"name\":\"r62\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 63,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000010",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACT\",\"name\":\"r63\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 64,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000011",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACU\",\"name\":\"r64\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 65,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000011",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACV\",\"name\":\"r65\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 66,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000011",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACW\",\"name\":\"r66\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 67,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000011",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACX\",\"name\":\"r67\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 68,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000012",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACY\",\"name\":\"r68\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 69,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000012",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACZ\",\"name\":\"r69\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 70,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000012",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAC3\",\"name\":\"r70\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 71,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000012",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAC4\",\"name\":\"r71\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 72,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000013",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAC5\",\"name\":\"r72\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 73,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000013",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAC7\",\"name\":\"r73\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 74,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000013",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAC9\",\"name\":\"r74\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 75,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000013",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADA\",\"name\":\"r75\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 76,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000014",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADB\",\"name\":\"r76\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 77,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000014",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADC\",\"name\":\"r77\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 78,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000014",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADD\",\"name\":\"r78\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 79,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000014",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADE\",\"name\":\"r79\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 80,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000015",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADF\",\"name\":\"r80\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 81,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000015",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADH\",\"name\":\"r81\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 82,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000015",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADJ\",\"name\":\"r82\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 83,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000015",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADK\",\"name\":\"r83\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 84,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000016",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADM\",\"name\":\"r84\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 85,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000016",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADN\",\"name\":\"r85\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 86,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000016",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADP\",\"name\":\"r86\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 87,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000016",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADR\",\"name\":\"r87\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 88,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000017",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADT\",\"name\":\"r88\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 89,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000017",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADU\",\"name\":\"r89\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 90,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000017",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADV\",\"name\":\"r90\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 91,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000017",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADW\",\"name\":\"r91\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 92,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000018",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADX\",\"name\":\"r92\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 93,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000018",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADY\",\"name\":\"r93\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 94,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000018",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADZ\",\"name\":\"r94\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 95,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000018",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAD3\",\"name\":\"r95\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 96,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000019",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAD4\",\"name\":\"r96\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 97,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000019",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAD5\",\"name\":\"r97\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 98,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000019",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAD7\",\"name\":\"r98\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 99,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000019",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAD9\",\"name\":\"r99\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 100,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEA\",\"name\":\"r100\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 101,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEB\",\"name\":\"r101\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 102,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEC\",\"name\":\"r102\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 103,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAED\",\"name\":\"r103\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 104,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEE\",\"name\":\"r104\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 105,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEF\",\"name\":\"r105\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 106,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEH\",\"name\":\"r106\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 107,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEJ\",\"name\":\"r107\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 108,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEK\",\"name\":\"r108\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 109,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEM\",\"name\":\"r109\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 110,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEN\",\"name\":\"r110\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 111,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEP\",\"name\":\"r111\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 112,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAER\",\"name\":\"r112\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 113,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAET\",\"name\":\"r113\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 114,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEU\",\"name\":\"r114\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 115,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEV\",\"name\":\"r115\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 116,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEW\",\"name\":\"r116\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 117,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEX\",\"name\":\"r117\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 118,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEY\",\"name\":\"r118\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 119,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEZ\",\"name\":\"r119\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 120,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAE3\",\"name\":\"r120\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 121,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAE4\",\"name\":\"r121\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 122,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAE5\",\"name\":\"r122\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 123,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAE7\",\"name\":\"r123\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 124,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000020",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAE9\",\"name\":\"r124\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 125,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000020",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFA\",\"name\":\"r125\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 126,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000020",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFB\",\"name\":\"r126\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 127,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000020",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFC\",\"name\":\"r127\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 128,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000021",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFD\",\"name\":\"r128\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 129,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000021",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFE\",\"name\":\"r129\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 130,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000021",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFF\",\"name\":\"r130\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 131,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000021",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFH\",\"name\":\"r131\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 132,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000022",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFJ\",\"name\":\"r132\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 133,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000022",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFK\",\"name\":\"r133\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 134,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000022",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFM\",\"name\":\"r134\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 135,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000022",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFN\",\"name\":\"r135\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 136,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000023",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFP\",\"name\":\"r136\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 137,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000023",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFR\",\"name\":\"r137\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 138,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000023",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFT\",\"name\":\"r138\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 139,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000023",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFU\",\"name\":\"r139\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 140,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000024",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFV\",\"name\":\"r140\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 141,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000024",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFW\",\"name\":\"r141\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 142,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000024",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFX\",\"name\":\"r142\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 143,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000024",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFY\",\"name\":\"r143\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 144,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000025",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFZ\",\"name\":\"r144\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 145,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000025",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAF3\",\"name\":\"r145\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 146,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000025",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAF4\",\"name\":\"r146\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 147,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000025",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAF5\",\"name\":\"r147\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 148,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000026",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAF7\",\"name\":\"r148\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 149,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000026",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAF9\",\"name\":\"r149\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 150,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000026",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHA\",\"name\":\"r150\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 151,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000026",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHB\",\"name\":\"r151\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 152,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000027",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHC\",\"name\":\"r152\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 153,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000027",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHD\",\"name\":\"r153\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 154,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000027",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHE\",\"name\":\"r154\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 155,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000027",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHF\",\"name\":\"r155\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 156,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000028",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHH\",\"name\":\"r156\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 157,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000028",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHJ\",\"name\":\"r157\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 158,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000028",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHK\",\"name\":\"r158\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 159,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000028",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHM\",\"name\":\"r159\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 160,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000029",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHN\",\"name\":\"r160\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 161,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000029",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHP\",\"name\":\"r161\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 162,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000029",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHR\",\"name\":\"r162\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 163,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000029",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHT\",\"name\":\"r163\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 164,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHU\",\"name\":\"r164\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 165,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHV\",\"name\":\"r165\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 166,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHW\",\"name\":\"r166\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 167,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHX\",\"name\":\"r167\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 168,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHY\",\"name\":\"r168\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 169,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHZ\",\"name\":\"r169\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 170,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAH3\",\"name\":\"r170\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 171,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAH4\",\"name\":\"r171\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 172,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAH5\",\"name\":\"r172\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 173,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAH7\",\"name\":\"r173\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 174,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAH9\",\"name\":\"r174\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 175,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJA\",\"name\":\"r175\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 176,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJB\",\"name\":\"r176\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 177,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJC\",\"name\":\"r177\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 178,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJD\",\"name\":\"r178\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 179,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJE\",\"name\":\"r179\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 180,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJF\",\"name\":\"r180\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 181,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJH\",\"name\":\"r181\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 182,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJJ\",\"name\":\"r182\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 183,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJK\",\"name\":\"r183\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 184,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJM\",\"name\":\"r184\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 185,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJN\",\"name\":\"r185\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 186,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJP\",\"name\":\"r186\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 187,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJR\",\"name\":\"r187\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 188,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000030",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJT\",\"name\":\"r188\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 189,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000030",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJU\",\"name\":\"r189\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 190,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000030",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJV\",\"name\":\"r190\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 191,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000030",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJW\",\"name\":\"r191\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 192,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000031",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJX\",\"name\":\"r192\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 193,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000031",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJY\",\"name\":\"r193\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 194,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000031",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJZ\",\"name\":\"r194\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 195,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000031",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJ3\",\"name\":\"r195\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 196,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000032",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJ4\",\"name\":\"r196\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 197,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000032",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJ5\",\"name\":\"r197\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 198,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000032",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJ7\",\"name\":\"r198\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 199,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000032",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJ9\",\"name\":\"r199\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 200,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000033",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKA\",\"name\":\"r200\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 201,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000033",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKB\",\"name\":\"r201\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 202,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000033",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKC\",\"name\":\"r202\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 203,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000033",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKD\",\"name\":\"r203\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 204,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000034",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKE\",\"name\":\"r204\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 205,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000034",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKF\",\"name\":\"r205\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 206,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000034",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKH\",\"name\":\"r206\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 207,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000034",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKJ\",\"name\":\"r207\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 208,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000035",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKK\",\"name\":\"r208\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 209,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000035",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKM\",\"name\":\"r209\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 210,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000035",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKN\",\"name\":\"r210\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 211,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000035",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKP\",\"name\":\"r211\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 212,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000036",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKR\",\"name\":\"r212\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 213,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000036",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKT\",\"name\":\"r213\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 214,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000036",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKU\",\"name\":\"r214\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 215,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000036",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKV\",\"name\":\"r215\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 216,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000037",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKW\",\"name\":\"r216\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 217,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000037",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKX\",\"name\":\"r217\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 218,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000037",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKY\",\"name\":\"r218\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 219,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000037",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKZ\",\"name\":\"r219\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 220,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000038",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAK3\",\"name\":\"r220\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 221,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000038",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAK4\",\"name\":\"r221\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 222,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000038",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAK5\",\"name\":\"r222\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 223,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000038",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAK7\",\"name\":\"r223\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 224,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000039",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAK9\",\"name\":\"r224\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 225,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000039",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMA\",\"name\":\"r225\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 226,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000039",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMB\",\"name\":\"r226\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 227,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000039",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMC\",\"name\":\"r227\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 228,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMD\",\"name\":\"r228\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 229,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAME\",\"name\":\"r229\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 230,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMF\",\"name\":\"r230\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 231,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMH\",\"name\":\"r231\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 232,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMJ\",\"name\":\"r232\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 233,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMK\",\"name\":\"r233\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 234,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMM\",\"name\":\"r234\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 235,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMN\",\"name\":\"r235\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 236,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMP\",\"name\":\"r236\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 237,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMR\",\"name\":\"r237\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 238,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMT\",\"name\":\"r238\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 239,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMU\",\"name\":\"r239\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 240,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMV\",\"name\":\"r240\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 241,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMW\",\"name\":\"r241\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 242,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMX\",\"name\":\"r242\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 243,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMY\",\"name\":\"r243\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 244,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMZ\",\"name\":\"r244\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 245,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAM3\",\"name\":\"r245\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 246,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAM4\",\"name\":\"r246\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 247,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAM5\",\"name\":\"r247\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 248,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAM7\",\"name\":\"r248\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 249,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAM9\",\"name\":\"r249\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 250,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAANA\",\"name\":\"r250\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 251,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAANB\",\"name\":\"r251\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 252,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000040",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAANC\",\"name\":\"r252\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 253,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000040",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAND\",\"name\":\"r253\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 254,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000040",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAANE\",\"name\":\"r254\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 255,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000040",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAANF\",\"name\":\"r255\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 300,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000064",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAANH\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 301,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000064",
+            "pow": 17,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAANJ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 302,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000065",
+            "pow": 17,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAANK\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          }
+        ],
+        "checks": [
+          {
+            "at": 299,
+            "count": 256,
+            "has": [
+              "AAAAAAAA",
+              "AAAAAANF"
+            ]
+          },
+          {
+            "at": 300,
+            "count": 256,
+            "has": [
+              "AAAAAAAA"
+            ],
+            "missing": [
+              "AAAAAANH"
+            ]
+          },
+          {
+            "at": 301,
+            "count": 256,
+            "has": [
+              "AAAAAANJ",
+              "AAAAAAAB"
+            ],
+            "missing": [
+              "AAAAAAAA",
+              "AAAAAANH"
+            ]
+          },
+          {
+            "at": 302,
+            "count": 256,
+            "has": [
+              "AAAAAANJ",
+              "AAAAAANK"
+            ],
+            "missing": [
+              "AAAAAAAA",
+              "AAAAAAAB"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "gone and ls are ignored outside the 60 s window too; gone with its proof inside it removes the entry",
+        "min_pow": 16,
+        "events": [
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAA\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 100,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 61,
+            "text": "{\"v\":1,\"t\":\"gone\",\"code\":\"AAAAAAAA\"}"
+          },
+          {
+            "at": 200,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": -61,
+            "text": "{\"v\":1,\"t\":\"gone\",\"code\":\"AAAAAAAA\"}"
+          },
+          {
+            "at": 300,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 60,
+            "text": "{\"v\":1,\"t\":\"gone\",\"code\":\"AAAAAAAA\"}"
+          }
+        ],
+        "checks": [
+          {
+            "at": 250,
+            "rooms": [
+              {
+                "code": "AAAAAAAA",
+                "name": "n",
+                "players": 1,
+                "max": 2,
+                "password": false,
+                "pow": 16
+              }
+            ]
+          },
+          {
+            "at": 300,
+            "rooms": []
+          }
+        ]
+      },
+      {
+        "name": "a tie on proof and on time is broken by the smallest code (byte order)",
+        "min_pow": 16,
+        "events": [
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAA\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAB\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAC\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAD\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000002",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAE\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000002",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAF\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000002",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAH\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000002",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAJ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000003",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAK\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000003",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAM\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000003",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAN\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000003",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAP\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000004",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAR\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000004",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAT\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000004",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAU\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000004",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAV\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000005",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAW\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000005",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAX\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000005",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAY\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000005",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAZ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000006",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAA3\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000006",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAA4\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000006",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAA5\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000006",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAA7\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000007",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAA9\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000007",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABA\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000007",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABB\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000007",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABC\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000008",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABD\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000008",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABE\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000008",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABF\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000008",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABH\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000009",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABJ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000009",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABK\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000009",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABM\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000009",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABN\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABP\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABR\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABT\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABU\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABV\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABW\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABX\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABY\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAABZ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAB3\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAB4\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAB5\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAB7\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAB9\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACA\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACB\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACC\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACD\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACE\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACF\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACH\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACJ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACK\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000000f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACM\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000010",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACN\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000010",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACP\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000010",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACR\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000010",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACT\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000011",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACU\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000011",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACV\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000011",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACW\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000011",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACX\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000012",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACY\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000012",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAACZ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000012",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAC3\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000012",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAC4\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000013",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAC5\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000013",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAC7\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000013",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAC9\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000013",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADA\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000014",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADB\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000014",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADC\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000014",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADD\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000014",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADE\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000015",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADF\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000015",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADH\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000015",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADJ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000015",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADK\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000016",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADM\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000016",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADN\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000016",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADP\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000016",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADR\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000017",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADT\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000017",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADU\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000017",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADV\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000017",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADW\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000018",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADX\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000018",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADY\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000018",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAADZ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000018",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAD3\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000019",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAD4\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000019",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAD5\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000019",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAD7\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000019",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAD9\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEA\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEB\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEC\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAED\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEE\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEF\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEH\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEJ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEK\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEM\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEN\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEP\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAER\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAET\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEU\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEV\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEW\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEX\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEY\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAEZ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAE3\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAE4\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAE5\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000001f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAE7\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000020",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAE9\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000020",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFA\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000020",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFB\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000020",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFC\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000021",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFD\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000021",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFE\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000021",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFF\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000021",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFH\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000022",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFJ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000022",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFK\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000022",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFM\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000022",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFN\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000023",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFP\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000023",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFR\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000023",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFT\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000023",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFU\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000024",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFV\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000024",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFW\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000024",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFX\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000024",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFY\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000025",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAFZ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000025",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAF3\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000025",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAF4\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000025",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAF5\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000026",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAF7\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000026",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAF9\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000026",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHA\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000026",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHB\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000027",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHC\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000027",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHD\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000027",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHE\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000027",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHF\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000028",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHH\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000028",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHJ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000028",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHK\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000028",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHM\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000029",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHN\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000029",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHP\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000029",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHR\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000029",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHT\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHU\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHV\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHW\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHX\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHY\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAHZ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAH3\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAH4\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAH5\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAH7\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAH9\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJA\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJB\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJC\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJD\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJE\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJF\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJH\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJJ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJK\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJM\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJN\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJP\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000002f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJR\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000030",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJT\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000030",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJU\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000030",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJV\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000030",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJW\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000031",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJX\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000031",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJY\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000031",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJZ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000031",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJ3\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000032",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJ4\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000032",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJ5\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000032",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJ7\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000032",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAJ9\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000033",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKA\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000033",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKB\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000033",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKC\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000033",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKD\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000034",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKE\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000034",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKF\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000034",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKH\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000034",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKJ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000035",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKK\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000035",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKM\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000035",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKN\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000035",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKP\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000036",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKR\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000036",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKT\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000036",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKU\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000036",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKV\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000037",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKW\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000037",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKX\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000037",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKY\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000037",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAKZ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000038",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAK3\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000038",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAK4\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000038",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAK5\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000038",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAK7\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000039",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAK9\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000039",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMA\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000039",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMB\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000039",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMC\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMD\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAME\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMF\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003a",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMH\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMJ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMK\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMM\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003b",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMN\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMP\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMR\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMT\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003c",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMU\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMV\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMW\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMX\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003d",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMY\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAMZ\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAM3\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAM4\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003e",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAM5\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAM7\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAM9\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAANA\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "000000000000000000000000000000000000000000000000000000000000003f",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAANB\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000040",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAANC\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000040",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAND\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000040",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAANE\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000040",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAANF\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 10,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000064",
+            "pow": 17,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAARA\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 11,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000065",
+            "pow": 17,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAARB\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          }
+        ],
+        "checks": [
+          {
+            "at": 10,
+            "count": 256,
+            "has": [
+              "AAAAAAA4",
+              "AAAAAANF",
+              "AAAAAARA"
+            ],
+            "missing": [
+              "AAAAAAA3"
+            ]
+          },
+          {
+            "at": 11,
+            "count": 256,
+            "has": [
+              "AAAAAAA5",
+              "AAAAAARA",
+              "AAAAAARB"
+            ],
+            "missing": [
+              "AAAAAAA3",
+              "AAAAAAA4"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "the list is sorted by code",
+        "min_pow": 16,
+        "events": [
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"CCCCCCCC\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 1,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000002",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAA\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 2,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000003",
+            "pow": 16,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"BBBBBBBB\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          }
+        ],
+        "checks": [
+          {
+            "at": 2,
+            "rooms": [
+              {
+                "code": "AAAAAAAA",
+                "name": "n",
+                "players": 1,
+                "max": 2,
+                "password": false,
+                "pow": 16
+              },
+              {
+                "code": "BBBBBBBB",
+                "name": "n",
+                "players": 1,
+                "max": 2,
+                "password": false,
+                "pow": 16
+              },
+              {
+                "code": "CCCCCCCC",
+                "name": "n",
+                "players": 1,
+                "max": 2,
+                "password": false,
+                "pow": 16
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "a lister with a higher minimum ignores weaker proofs",
+        "min_pow": 20,
+        "events": [
+          {
+            "at": 0,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000001",
+            "pow": 19,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"AAAAAAAA\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          },
+          {
+            "at": 1,
+            "pubkey": "0000000000000000000000000000000000000000000000000000000000000002",
+            "pow": 20,
+            "offset": 0,
+            "text": "{\"v\":1,\"t\":\"room\",\"code\":\"BBBBBBBB\",\"name\":\"n\",\"n\":1,\"max\":2,\"pw\":false}"
+          }
+        ],
+        "checks": [
+          {
+            "at": 1,
+            "rooms": [
+              {
+                "code": "BBBBBBBB",
+                "name": "n",
+                "players": 1,
+                "max": 2,
+                "password": false,
+                "pow": 20
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "scenario_note": "events are delivered in order; at = local time in ms from the start; offset = created_at minus local time, in seconds; pow = leading zero bits already verified; a check happens after delivering every event with at <= check.at, with the clock at check.at; rooms lists every field except name when absent, sorted by code"
+  }
 }

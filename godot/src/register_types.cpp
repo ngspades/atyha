@@ -17,6 +17,7 @@ static void initialize_atyha_module(ModuleInitializationLevel p_level) {
 	GDREGISTER_ABSTRACT_CLASS(Atyha);
 	GDREGISTER_CLASS(AtyhaHost);
 	GDREGISTER_CLASS(AtyhaJoiner);
+	GDREGISTER_CLASS(AtyhaLister);
 }
 
 static void uninitialize_atyha_module(ModuleInitializationLevel p_level) {

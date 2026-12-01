@@ -49,6 +49,13 @@ type HostOptions struct {
 	Bus BusFactory
 	// Log receives diagnostic lines; may be nil.
 	Log func(line string)
+	// Listed lists the room in the directory (spec section 11) while it is
+	// open; nil keeps it unlisted. SetListing changes it later. Once listed
+	// the room cannot be unlisted: closing the host sends gone.
+	Listed *Listing
+
+	dirClock  func() time.Time     // tests inject one; time.Now when nil
+	dirJitter func() time.Duration // tests inject one; randomDelay when nil
 }
 
 type attempt struct {
@@ -70,6 +77,8 @@ type Host struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	opened chan struct{}
+
+	dir *hostDirectory
 
 	mu       sync.Mutex
 	attempts map[string]*attempt
@@ -111,6 +120,13 @@ func NewHost(opts HostOptions) (*Host, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	h := &Host{code: code, opts: opts, id: B64u(id), ctx: ctx, cancel: cancel, opened: make(chan struct{}), attempts: map[string]*attempt{}}
+	h.dir = newHostDirectory(h, opts)
+	if opts.Listed != nil {
+		if err := h.dir.apply(*opts.Listed); err != nil {
+			cancel()
+			return nil, err
+		}
+	}
 	factory := opts.Bus
 	if factory == nil {
 		factory = NostrBus(NostrOptions{})
@@ -133,6 +149,15 @@ func NewHost(opts HostOptions) (*Host, error) {
 	return h, nil
 }
 
+// SetListing gives the room's listing. Before the room is listed it gives
+// every field of Listing; afterwards only Name, Players and Max change (Max
+// is required), and the room is announced at once when they differ. Before
+// the room is open it only stores the listing. A bad value is an error and
+// changes nothing.
+func (h *Host) SetListing(l Listing) error {
+	return h.dir.apply(l)
+}
+
 // Code is the room's canonical code (DisplayCode formats it).
 func (h *Host) Code() string { return h.code }
 
@@ -146,7 +171,7 @@ func (h *Host) IsOpen() bool {
 // Opened is closed once the room is reachable.
 func (h *Host) Opened() <-chan struct{} { return h.opened }
 
-// Close ends the room.
+// Close ends the room, and its listing (gone) if it had one.
 func (h *Host) Close() {
 	h.cancel()
 	h.mu.Lock()
@@ -155,6 +180,7 @@ func (h *Host) Close() {
 	if bus != nil {
 		bus.Close()
 	}
+	h.dir.close()
 }
 
 func (h *Host) log(line string) {
@@ -179,6 +205,7 @@ func (h *Host) onReady() {
 	h.mu.Unlock()
 	if first {
 		close(h.opened)
+		h.dir.setOpen()
 		if h.opts.OnOpen != nil {
 			h.opts.OnOpen()
 		}

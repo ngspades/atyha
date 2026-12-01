@@ -1,8 +1,12 @@
-// The transport the session layer talks through: one room's topic. Every
-// handler is invoked on the session's AtyhaLoop.
+// The transports the session layer talks through: a room's topic (IBus) and
+// the directory topic (IDirBus, spec section 11). Every handler is invoked on
+// the loop the bus was made with.
 
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using Atyha.Crypto;
+using Atyha.Json;
 
 namespace Atyha.Transport
 {
@@ -25,7 +29,46 @@ namespace Atyha.Transport
     /// <summary>makes a bus for a topic; it calls the handlers on the loop</summary>
     public delegate IBus BusFactory(string topic, BusHandlers handlers, AtyhaLoop loop);
 
-    /// <summary>An in-memory bus for tests: every bus made by one hub hears the others.</summary>
+    /// <summary>
+    /// A directory bus (spec section 11): carries the content text of events of one topic, each signed by a key
+    /// of its own. Publish may be called from any thread; it returns at once and the event goes out after its
+    /// proof of work is mined (on the loop, in slices, so a frame is never blocked for long).
+    /// </summary>
+    public interface IDirBus
+    {
+        /// <summary>publishes content; powTarget is the NIP-13 target in bits (0: no proof, no nonce tag)</summary>
+        void Publish(string content, int powTarget);
+        /// <summary>stops receiving; events still being mined are published first (best effort)</summary>
+        void Close();
+    }
+
+    /// <summary>What a directory bus hears: the content text, and the event it came in.</summary>
+    public sealed class EventInfo
+    {
+        /// <summary>the event id, lower-case hex, verified against the event</summary>
+        public string Id;
+        /// <summary>the author's x-only public key, lower-case hex</summary>
+        public string Pubkey;
+        /// <summary>the event's created_at, seconds since the epoch</summary>
+        public long CreatedAt;
+        /// <summary>leading zero bits of Id</summary>
+        public int Pow;
+    }
+
+    public sealed class DirHandlers
+    {
+        /// <summary>an event of the topic (not one of ours), with its content text</summary>
+        public Action<string, EventInfo> Message;
+        /// <summary>the first relay confirmed the subscription</summary>
+        public Action Ready;
+        /// <summary>for logs: relay url and what happened</summary>
+        public Action<string, string> Log;
+    }
+
+    /// <summary>makes a directory bus for a topic; the handlers run on the loop</summary>
+    public delegate IDirBus DirBusFactory(string topic, DirHandlers handlers, AtyhaLoop loop);
+
+    /// <summary>An in-memory bus for tests: every bus made by one hub hears the others (room and directory alike).</summary>
     public sealed class MemoryHub
     {
         sealed class Member : IBus
@@ -61,7 +104,69 @@ namespace Atyha.Transport
             }
         }
 
+        sealed class DirMember : IDirBus
+        {
+            public MemoryHub Hub;
+            public string Topic;
+            public DirHandlers Handlers;
+            public AtyhaLoop Loop;
+            public readonly byte[] Sk = Schnorr.NewSecretKey();
+            public readonly string Pubkey;
+            volatile bool closed;
+
+            public DirMember() { Pubkey = Bytes.ToHex(Schnorr.PublicKey(Sk)); }
+
+            public void Publish(string content, int powTarget)
+            {
+                Loop.Post(() =>
+                {
+                    if (closed) return;
+                    long createdAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                    var tags = new JsonArray { new JsonArray { "x", Topic } };
+                    if (powTarget <= 0)
+                    {
+                        Deliver(Pow.EventId(Pubkey, createdAt, Protocol.Kind, tags, content), createdAt, content);
+                        return;
+                    }
+                    var miner = new PowMiner(Pubkey, createdAt, Topic, content, powTarget);
+                    PowMiner.Run(Loop, miner, () =>
+                    {
+                        Deliver(miner.Id, createdAt, content);
+                    });
+                });
+            }
+
+            void Deliver(string id, long createdAt, string content)
+            {
+                List<DirMember> to;
+                lock (Hub.dirMembers) to = new List<DirMember>(Hub.dirMembers);
+                foreach (var m in to)
+                {
+                    if (m == this || m.Topic != Topic) continue;
+                    var target = m;
+                    var info = new EventInfo { Id = id, Pubkey = Pubkey, CreatedAt = createdAt, Pow = Pow.LeadingZeroBits(id) };
+                    target.Loop.SetTimeout(1, () =>
+                    {
+                        bool alive;
+                        lock (Hub.dirMembers) alive = Hub.dirMembers.Contains(target);
+                        if (alive) target.Handlers.Message?.Invoke(content, info);
+                    });
+                }
+            }
+
+            public void Close()
+            {
+                // on the loop, after the publishes already posted (the way the Nostr bus orders them)
+                Loop.Post(() =>
+                {
+                    closed = true;
+                    lock (Hub.dirMembers) Hub.dirMembers.Remove(this);
+                });
+            }
+        }
+
         readonly HashSet<Member> members = new HashSet<Member>();
+        readonly HashSet<DirMember> dirMembers = new HashSet<DirMember>();
 
         public BusFactory Factory
         {
@@ -71,6 +176,20 @@ namespace Atyha.Transport
                 {
                     var me = new Member { Hub = this, Topic = topic, Handlers = handlers, Loop = loop };
                     lock (members) members.Add(me);
+                    loop.Post(() => handlers.Ready?.Invoke());
+                    return me;
+                };
+            }
+        }
+
+        public DirBusFactory DirFactory
+        {
+            get
+            {
+                return (topic, handlers, loop) =>
+                {
+                    var me = new DirMember { Hub = this, Topic = topic, Handlers = handlers, Loop = loop };
+                    lock (dirMembers) dirMembers.Add(me);
                     loop.Post(() => handlers.Ready?.Invoke());
                     return me;
                 };

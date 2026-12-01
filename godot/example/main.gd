@@ -12,6 +12,10 @@
 #       sends "hi" (reliable) and the bytes 1,2,3 (unreliable); prints
 #       CONNECTED <meta>, RELIABLE echo hi, UNRELIABLE 1,2,3 and exits 0, or
 #       FAILED <code> <why> and exits 2
+#   godot --headless --audio-driver Dummy --path example -- list [--app A] [--seconds N]
+#       listens N seconds (default 10) for the directory (spec section 11), then
+#       prints ROOM <code> "<name>" <players>/<max> pw=<true|false> pow=<bits>
+#   host ... --list "<name>" [--max N]  also lists the room in the directory
 #   ATYHA_LOG=1 prints the relay log on stderr, ATYHA_SDP=1 the SDP sent.
 extends Control
 
@@ -28,6 +32,14 @@ var got_text := ""
 var got_bin := PackedByteArray()
 var echo_t0 := 0
 var last_bin_send := 0
+
+# directory: the listing this host publishes, and the lister of "list"
+var listing_name := ""
+var listing_max := 4
+var listing_password := false
+var lister: AtyhaLister
+var list_t0 := 0
+var list_ms := 0
 
 var ui_password: LineEdit
 var ui_code: LineEdit
@@ -61,17 +73,22 @@ func _opt(args: PackedStringArray, name: String, default: String) -> String:
 func _run_cli(args: PackedStringArray) -> void:
 	var app := _opt(args, "app", DEFAULT_APP)
 	var password := _opt(args, "password", "")
+	listing_name = _opt(args, "list", "")
+	listing_max = int(_opt(args, "max", str(listing_max)))
 	if args[0] == "host":
 		_start_host(app, password)
 	elif args[0] == "join" and args.size() > 1:
 		_start_join(app, args[1], password)
+	elif args[0] == "list":
+		_start_list(app, float(_opt(args, "seconds", "10")))
 	else:
-		printerr("usage: godot --headless --path example -- host|join <code> [--app A] [--password P]")
+		printerr("usage: godot --headless --path example -- host|join <code>|list [--app A] [--password P] [--list NAME] [--seconds N]")
 		get_tree().quit(64)
 
 
 func _start_host(app: String, password: String) -> void:
 	hosting = true
+	listing_password = password != ""
 	var err := peers.host(app, "", password, {"name": "godot host"})
 	if err != OK:
 		_say("FAILED host %s" % error_string(err))
@@ -88,6 +105,7 @@ func _start_join(app: String, code: String, password: String) -> void:
 
 func _on_opened(display_code: String) -> void:
 	_say("CODE %s" % display_code)
+	_update_listing()
 	if ui_code:
 		ui_code.text = display_code
 		ui_status.text = "Hosting %s: waiting for joiners" % display_code
@@ -96,11 +114,49 @@ func _on_opened(display_code: String) -> void:
 func _on_peer(peer: AtyhaPeers.Peer) -> void:
 	if hosting:
 		_say("PEER %s" % _json(peer.meta))
+		_update_listing()
 		return
 	me = peer
 	_say("CONNECTED %s" % _json(peer.meta))
 	AtyhaPeers.Peer.send_text(peer.reliable, "hi")
 	echo_t0 = Time.get_ticks_msec()
+
+
+# the directory entry of a listed host: players = joiners connected now
+func _update_listing() -> void:
+	if listing_name == "" or not hosting or not peers.host_obj or not peers.host_obj.is_open():
+		return
+	# players is 0..max: a full room is listed as full, never above max
+	var players := mini(peers.peers.size(), listing_max)
+	var err := peers.host_obj.set_listing(listing_name, players, listing_max, listing_password)
+	if err != OK:
+		_say("FAILED listing %s (--max must be 1..255, --list at most 32 characters)" % error_string(err))
+
+
+func _start_list(app: String, seconds: float) -> void:
+	lister = AtyhaLister.new()
+	var err := lister.open(app)
+	if err != OK:
+		_say("FAILED list %s" % error_string(err))
+		lister = null
+		get_tree().quit(2)
+		return
+	list_t0 = Time.get_ticks_msec()
+	list_ms = int(seconds * 1000)
+
+
+# every frame in the list mode: poll, and print the rooms when the time is up
+func _poll_list() -> void:
+	lister.poll()
+	if Time.get_ticks_msec() - list_t0 < list_ms:
+		return
+	for r in lister.rooms():
+		_say('ROOM %s "%s" %d/%d pw=%s pow=%d' % [Atyha.display_code(r.code), r.name, r.players, r.max,
+				str(r.password).to_lower(), r.pow])
+	lister.close()
+	lister = null
+	if cli:
+		get_tree().quit(0)
 
 
 func _on_failed(error: String, reason: String) -> void:
@@ -114,7 +170,9 @@ func _json(meta: Dictionary) -> String:
 
 
 func _process(_delta: float) -> void:
-	if hosting:
+	if lister:
+		_poll_list()
+	elif hosting:
 		_echo_host()
 	elif me:
 		_echo_join()

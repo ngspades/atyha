@@ -324,7 +324,7 @@ static void queue_log(nj_queue* q, const char* text)
 
 /* ---- transport ---- */
 
-static atyha_bus* open_transport(const atyha_transport* tr, const char* topic)
+atyha_bus* nj_open_transport(const atyha_transport* tr, const char* topic)
 {
     if (tr->bus_open) return tr->bus_open(tr->bus_user, topic);
     if (tr->ws) {
@@ -384,7 +384,28 @@ struct atyha_host {
     int64_t now; /* of the last poll */
     nj_attempt* attempts;
     nj_queue q;
+    atyha_transport tr;   /* a copy, for the directory's subscription (spec 11) */
+    char** relay_copy;    /* the copy's relay URLs */
+    int relay_copy_n;
+    nj_listing listing;
 };
+
+/* keeps the transport the host opens its buses with (the relay list is copied) */
+static int host_keep_transport(atyha_host* h, const atyha_transport* in)
+{
+    int i;
+    h->tr = *in;
+    if (!in->relays || in->relay_count <= 0) return 0;
+    h->relay_copy = (char**)calloc((size_t)in->relay_count, sizeof *h->relay_copy);
+    if (!h->relay_copy) return -1;
+    h->relay_copy_n = in->relay_count;
+    for (i = 0; i < in->relay_count; i++) {
+        h->relay_copy[i] = nj_strdup(in->relays[i]);
+        if (!h->relay_copy[i]) return -1;
+    }
+    h->tr.relays = (const char* const*)h->relay_copy;
+    return 0;
+}
 
 static void attempt_free(nj_attempt* a)
 {
@@ -435,8 +456,12 @@ atyha_host* atyha_host_create(const atyha_host_config* cfg)
         atyha_host_destroy(h);
         return NULL;
     }
+    if (host_keep_transport(h, &cfg->transport)) {
+        atyha_host_destroy(h);
+        return NULL;
+    }
     atyha_topic(h->app, h->code, topic);
-    h->bus = open_transport(&cfg->transport, topic);
+    h->bus = nj_open_transport(&cfg->transport, topic);
     if (!h->bus) {
         atyha_host_destroy(h);
         return NULL;
@@ -579,6 +604,7 @@ int atyha_host_poll(atyha_host* h, int64_t now, atyha_event* ev)
             queue_log(&h->q, be.text);
         }
     }
+    nj_listing_tick(&h->listing, &h->tr, h->app, h->code, h->open, now);
     for (pa = &h->attempts; *pa;) {
         nj_attempt* a = *pa;
         if (a->at < now - (a->pending ? ATTEMPT_PENDING_KEEP_MS : ATTEMPT_KEEP_MS)) {
@@ -626,9 +652,19 @@ int atyha_host_reject(atyha_host* h, const char* attempt, const char* reason)
     return host_reply(h, attempt, NJ_REJECT, "reason", reason ? reason : "refused");
 }
 
+int atyha_host_set_listing(atyha_host* h, const char* name, int n, int max, int pw, int pow)
+{
+    return h ? nj_listing_configure(&h->listing, name, n, max, pw, pow) : -1;
+}
+
 void atyha_host_destroy(atyha_host* h)
 {
+    int i;
     if (!h) return;
+    nj_listing_close(&h->listing, h->code);
+    nj_listing_free(&h->listing);
+    for (i = 0; i < h->relay_copy_n; i++) free(h->relay_copy[i]);
+    free(h->relay_copy);
     if (h->bus) h->bus->destroy(h->bus);
     while (h->attempts) {
         nj_attempt* a = h->attempts;
@@ -713,7 +749,7 @@ atyha_joiner* atyha_joiner_create(const atyha_join_config* cfg)
         while (atyha_cpace_share(g, j->y, j->Ya));
         j->hello = nj_msg_write(NJ_HELLO, j->sid_b64, j->me, NULL, j->Ya, NULL);
         atyha_topic(j->app, j->code, topic);
-        j->bus = j->hello ? open_transport(&cfg->transport, topic) : NULL;
+        j->bus = j->hello ? nj_open_transport(&cfg->transport, topic) : NULL;
         if (!j->bus) {
             atyha_joiner_destroy(j);
             return NULL;

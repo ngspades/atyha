@@ -34,6 +34,9 @@ The key words MUST, SHOULD and MAY are used as in RFC 2119.
 | hello retry interval | 2 s |
 | join deadline (code to answer) | 25 s |
 | host hello budget | 20 per 60 s per room (section 7.4) |
+| directory announce interval | 30 s (section 11) |
+| directory entry lifetime | 75 s without a new announcement |
+| directory proof of work | host default 18 bits, lister minimum 16 bits (section 11.3) |
 
 An **application id** `app` (a non-empty UTF-8 string, at most 64 bytes, such as `ngspades`; implementations
 refuse any other) separates applications: a code in one application never reaches a host of another.
@@ -252,3 +255,112 @@ stacks cannot tell the two apart (com.unity.webrtc) or need the unreliable flag 
 
 `vectors/atyha-v1.json` holds the code, topic, CPace, key and sealing values for fixed inputs; every
 implementation MUST reproduce them. The relays of section 8 were checked on 2026-11-30.
+
+## 11. Directory: listing open rooms
+
+Optional. A host MAY list its room in a **directory** so that people can see the rooms of an application without
+knowing a code. A room that is not listed behaves exactly as before. The directory is a second topic of the same
+Nostr transport (section 8); it does not touch the exchange of section 7.
+
+Listing makes a code public: anyone who can read the directory can join a listed room, and a password room is
+listed too (with `pw` true; the password still decides who gets in, section 5). This is why it is opt-in.
+
+### 11.1 Directory topic
+
+```
+dirtopic = hex(SHA-256(lv_cat("atyha/1 directory", app)))
+```
+
+Events of the directory carry `["x", dirtopic]` and the same `KIND`, are signed by a key drawn for the directory
+subscription (never the key of the room's own topic), and follow section 8 in everything else (skew, relays, `seen`).
+
+### 11.2 Messages
+
+The `content` is compact UTF-8 JSON. Writers emit the fields in the order shown; readers accept any order and
+ignore unknown fields. A message that does not satisfy every rule below is ignored.
+
+| t | fields | sent by |
+| --- | --- | --- |
+| `room` | `v`:1, `t`, `code`, `name`, `n`, `max`, `pw` | a listed host |
+| `gone` | `v`:1, `t`, `code` | a listed host, when its room closes |
+| `ls` | `v`:1, `t` | whoever wants the list |
+
+```
+{"v":1,"t":"room","code":"HK4M7TRW","name":"Sala do Gustavo","n":1,"max":2,"pw":false}
+{"v":1,"t":"gone","code":"HK4M7TRW"}
+{"v":1,"t":"ls"}
+```
+
+- Every field shown is required for its type (`room` without `pw` is not a message). `v` is a JSON number whose value
+  is 1 (spelled like `n` and `max` below: `1.0` counts).
+- `code`: a string in canonical form (section 3: exactly 8 symbols of `A`; no dash, no lower case, no spaces).
+- `name`: a string of at most 32 Unicode code points (not UTF-16 units: an emoji counts as one) with no control
+  character (Unicode category Cc: U+0000 to U+001F and U+007F to U+009F). It must be made of Unicode scalar values:
+  a lone surrogate (such as the JSON escape `\ud800` alone) makes the message invalid. It may be empty.
+- `n`, `max`: JSON numbers whose value is an integer, whatever the spelling (`1`, `1.0` and `1e0` are the same
+  number; `1.5` is not). `1 <= max <= 255`, `0 <= n <= max`.
+- `pw`: the JSON boolean `true` or `false` (not a number or a string).
+- `meta` is not carried: a listing is a hint, the room's own `meta` comes with the `pake` when a joiner joins.
+
+### 11.3 Proof of work (NIP-13)
+
+`room` and `gone` events MUST carry a proof of work, as in NIP-13: a tag `["nonce", "<counter>", "<target>"]`
+(both decimal strings) and an event `id` (NIP-01) with at least `target` leading zero bits. The writer searches
+`counter` from 0 upward until the `id` has the bits, then signs. A receiver counts the leading zero bits of the
+`id` itself (not the `target`) and ignores the event if the count is below its minimum, for `gone` as for `room`.
+`ls` carries no proof.
+
+A host mines `pow` bits and a lister accepts from `minPow` bits. Both are integers from 1 to 40; the defaults are
+18 for a host and 16 for a lister. Mining is plain SHA-256 over the serialized event, a few hundred thousand
+hashes at 18 bits: an implementation SHOULD NOT mine on the thread that draws frames (a worker, a thread, or small
+slices per poll).
+
+On a relay transport a receiver MUST recompute the `id` from the event (NIP-01 serialization) and verify the BIP-340
+signature, and ignore the event if either fails: the rules of 11.5 are keyed on `pubkey`, which means nothing
+without the signature. An in-memory transport used for tests has no signatures and skips that check.
+
+### 11.4 Host
+
+A host lists its room by giving, when it opens (or later, before opening): `name` (default empty), `players` (the
+`n`; default 1), `max` (required), `pw` (default: whether the room has a password) and `pow` (default 18). A value
+outside the ranges of 11.2 and 11.3 is an error reported to the caller (never clamped or truncated). After opening,
+the host can change `name`, `players` and `max` (`setListing`), which publishes a `room` at once; `pw` and `pow`
+are fixed when the listing starts and a later call cannot change them (an API whose call carries them ignores them;
+they are still range-checked). `pow` 0 is not a value: it is an error like any other out of range.
+
+1. When the room is open (section 7.2, step 1), subscribe to the directory and publish a `room`; publish it again
+   every 30 s, and whenever `setListing` changes something.
+2. On an `ls`, publish a `room` after a random delay of 0 to 2 s, unless a `room` was published in the 10 s before
+   (checked when the `ls` arrives and again when the delay ends). A `room` sent for any reason counts.
+3. When the room closes, publish a `gone` (best effort) and close the directory subscription.
+
+### 11.5 Lister
+
+1. Subscribe to the directory with `since` of 60 s ago. Once subscribed on one relay, publish an `ls`, and again
+   every 20 s while listing.
+2. An entry is `{code, name, players, max, password, pow, seen, pubkey}`; `seen` is the local time (milliseconds) at
+   which the last accepted `room` for the code was received. The lister's clock is the wall clock (Unix time) used
+   both for `seen` and for the 60 s rule below. An entry **expires** when `now - seen >= 75 s`: it is checked
+   before every operation below and every time the list is read. Time moves only forward.
+3. Every directory event (`room`, `gone` and `ls`) is ignored unless its `created_at` is within 60 s of the lister's
+   clock (a difference of exactly 60 s is accepted, 61 s is not). A `room` is accepted only if it also satisfies 11.2
+   and its `id` has at least `minPow` bits (11.3). Then, in order:
+   1. If an unexpired entry for `code` exists: when its `pubkey` differs from the event's, ignore the event
+      (first seen wins); otherwise replace `name`, `players`, `max`, `password`, `pow` and `seen`.
+   2. Otherwise (a new code): if the event's `pubkey` already holds 4 entries, ignore the event.
+   3. Otherwise, if the list holds 256 entries, find the entry with the fewest `pow` bits (among equals, the one
+      with the smallest `seen`, the oldest; among those still equal, the smallest `code` in byte order): the new entry replaces it only if its `pow` is strictly greater;
+      otherwise ignore the event.
+   4. Otherwise add the entry.
+4. A `gone` (with its proof of work, 11.3) removes the entry for its `code` only when the event's `pubkey` is the
+   entry's.
+5. The list is read sorted by `code`, ascending (byte order).
+6. A listing is a hint: the room may be gone or full. The lister joins through the normal exchange, and a failure
+   (`no_room`, `rejected`) is expected.
+
+### 11.6 Limits
+
+A directory on public relays cannot stop spam, only make it cost. Proof of work prices each fake entry; the
+per-`pubkey` limit, the size cap with eviction by work, and the 75 s lifetime bound what one source can hold. A
+first-seen `pubkey` can be raced by someone who copies a fresh listing, and then controls the `name` and `n` shown
+for that code; the join, which section 5 authenticates, is unaffected.
