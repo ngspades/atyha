@@ -16,7 +16,7 @@ pnpm add atyha
 import { hostPeers, joinPeer, displayCode, JoinError } from 'atyha';
 
 const host = hostPeers({
-  app: 'my-game',                 // rooms of another app are never seen
+  app: 'my-game-3f9a6c1e7b2d4a80', // your own long random id: rooms (and the directory) of another app are never seen
   password: '',                   // optional, any length
   meta: { name: "Gustavo's room" },
   onOpen: () => console.log('code', displayCode(host.code)),
@@ -38,6 +38,10 @@ try {
 `Peer` is `{ pc, reliable, unreliable, meta }`. No trickle ICE: each side waits for gathering to complete (at most
 5 s). In Node pass `RTCPeerConnection` from `node-datachannel/polyfill`. `ice` sets STUN/TURN (default
 `stun:stun.l.google.com:19302`); the host's list is sent to its joiners, who use it.
+
+**Choose a random `app` id** (16 or more random characters, generated once and kept in your program): it is the only thing
+that separates your rooms, and your directory if you list them, from every other program using Atyha. A short id like
+`my-game` is shared with whoever else picked it, spam included.
 
 ## Signalling only (bring your own WebRTC)
 
