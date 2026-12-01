@@ -68,7 +68,21 @@ tests, between Brazil and the public relays.
   unreliable channel) for convenience.
 - It does not relay traffic. Two peers that cannot reach each other (both
   behind symmetric NATs) need a TURN server, as with any WebRTC application.
-- It is not a lobby or a server list: a room is found by its code only.
+- It is not a lobby by default: a room is found by its code. A host that wants to be seen can *opt in* to an
+  optional per-app #xref("protocol", anchor: "11-directory")[directory], so a game can show a list of open rooms
+  (see below).
+
+= Listing open rooms (optional) <index:directory>
+
+A host can list its room in a *directory* of its application, so that people see the open rooms without knowing a
+code: `listed: { name, max }` on the host, `listRooms({ app })` on the other side. The directory is a second
+topic of the same relays and does not touch the exchange above. Listing makes the code public, which is why it
+is opt-in; a password room is listed too and the password still decides who gets in.
+
+On public relays nothing can stop spam, so each announcement carries a *proof of work* (NIP-13: the host mines 18
+bits by default, a lister ignores anything under 16), entries expire 75 s after their last announcement, and a
+lister keeps at most 256 entries and 4 per key. All five implementations behave the same way and run the same
+test vectors. Details: #xref("protocol", anchor: "11-directory")[section 11], and #xref("security", anchor: "directory")[Security].
 
 = Implementations <index:implementations>
 

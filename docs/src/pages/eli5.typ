@@ -68,6 +68,14 @@ Then it's an open party: anyone who learns the name of the game can come and
 play. That is fine for a game with friends. If you want to keep strangers out,
 pick a secret word.
 
+= A list of open treehouses <eli5:list>
+
+Sometimes you don't have a friend's code and just want to see who is playing. A treehouse can pin a small note on a
+special board: "Gustavo's room, 1 of 2 places taken". Anyone can read that board and walk in. But anyone can also
+pin fake notes, so each note has to be written with a lot of effort (a puzzle the notice writer solves first), and
+notes fade after a minute and a quarter unless they are pinned again. Pinning a note is the treehouse's choice:
+without one, only friends who know the name can come.
+
 = For the grown-ups <eli5:grownups>
 
 #table(
@@ -84,6 +92,8 @@ pick a secret word.
   [Going to your friend's house], [The direct WebRTC connection (ICE, DTLS, DataChannels)],
   [20 guesses a minute], [The host's hello budget (#xref("security", anchor: "guessing")[Security])],
   [The grown-up over the fence], [A TURN server],
+  [The board of open treehouses], [The directory, a second topic per app (#xref("protocol", anchor: "11-directory")[section 11])],
+  [Writing a note with a lot of effort], [The proof of work (NIP-13) on each announcement],
 )
 
 #xref("index")[The overview] tells the same story with the real names, and

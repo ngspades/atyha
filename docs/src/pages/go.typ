@@ -103,6 +103,51 @@ keeps attempts 60 s and re-sends its pake/answer for repeated hellos/offers; eve
 already-seen event ids are dropped; a relay answering `rate-limited:` waits 60 s before reconnecting, one answering
 `blocked:`/`restricted:`/`auth-required:`/`pow:` is dropped for the session; reconnects back off 2 s to 30 s.
 
+= Directory: listing open rooms <go:directory>
+
+A host can list its room in a per-application directory (spec section 11), so people can see the rooms of an
+application without knowing a code. Listing makes the code public: anyone who reads the directory can join, and a
+password room is listed too (with `pw` set; the password still decides who gets in). Listed events carry a
+proof of work (NIP-13): hosts mine 18 bits by default, listers accept 16 or more, and the mining runs in the
+background so it never blocks a call.
+
+Host (listing is optional; `Max` is required, the other fields default; `SetListing` changes name, players and
+max once listed, and closing the host sends `gone`):
+
+```go
+one, two := 1, 2
+host, err := atyha.NewHost(atyha.HostOptions{
+	App:      "my-game",
+	Password: pw,
+	OnOffer:  onOffer,
+	Listed:   &atyha.Listing{Name: "Sala do Gustavo", Max: 4, Players: &one}, // Pow nil: 18 bits
+})
+// when the room fills up or someone leaves:
+host.SetListing(atyha.Listing{Name: "Sala do Gustavo", Max: 4, Players: &two})
+```
+
+Lister:
+
+```go
+lister, err := atyha.ListRooms(ctx, atyha.ListOptions{
+	App:      "my-game",
+	OnChange: func() { redraw() }, // called when the list changes, expiry included
+})
+if err != nil { /* ... */ }
+defer lister.Close()
+
+for _, r := range lister.Rooms() { // sorted by code
+	fmt.Println(r.Code, r.Name, r.Players, r.Max, r.Password)
+	// then atyha.Join(ctx, atyha.JoinOptions{App: "my-game", Code: r.Code, ...}); the list is a hint
+}
+```
+
+A listing lasts 75 s without a new announcement (hosts announce every 30 s). A lister keeps one entry per code (the
+first pubkey wins), at most 256 entries and 4 per pubkey, and drops the weakest entry only for one with more
+proof-of-work bits. `Listing.DirBus` and `ListOptions.Bus` take the transport (`DirMemoryHub()` in tests).
+`Listing.Players`, `Password` and `Pow` are pointers: nil means the default (1 player, a password when the host has
+one, 18 bits); an explicit value is checked, never clamped.
+
 = Example: echo <go:example-echo>
 
 ```
