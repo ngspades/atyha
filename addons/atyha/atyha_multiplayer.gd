@@ -186,7 +186,12 @@ func _exit_tree() -> void:
 
 
 func _api() -> MultiplayerAPI:
-	return api if api else get_tree().get_multiplayer()
+	if api:
+		return api
+	if is_inside_tree():
+		return get_tree().get_multiplayer()
+	# not added to the tree yet (host_game right after new()): the main loop's
+	return (Engine.get_main_loop() as SceneTree).get_multiplayer()
 
 
 func _process(_delta: float) -> void:
