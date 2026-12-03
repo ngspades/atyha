@@ -4,10 +4,12 @@
   el("p", class: "banner", el("img", src: up + "banner.png", alt: "Atyha"))
 }
 
-*Atyha* lets one program (the *joiner*) reach another (the *host*) by a short
-*room code* a person reads aloud or pastes, `HK4M-7TRW`, and opens a WebRTC
-connection between them. No server of your own is involved: the two sides find
-each other through *public Nostr relays*, and an optional *password* protects
+*Multiplayer with no server.* No game server, no signalling server, no
+accounts: nothing to host, run, scale or pay for. *Atyha* lets one program (the
+*joiner*) reach another (the *host*) by a short *room code* a person reads aloud
+or pastes, `HK4M-7TRW`, and opens a direct WebRTC connection between them. The
+two sides find each other through free *public Nostr relays*, and an optional
+*password* protects
 the room with a PAKE (CPace), so the relays and anyone watching them learn
 nothing that lets them join a password room or tamper with the connection.
 

@@ -1,5 +1,7 @@
 # Atyha for TypeScript
 
+**Multiplayer with no server:** nothing to host, run or pay for; players join by room code and connect directly.
+
 The reference implementation of [Atyha v1](https://github.com/ngspades/atyha/blob/main/spec/atyha-v1.md), for browsers and Node: join a host by a short room
 code (`HK4M-7TRW`) over WebRTC, signalled through public Nostr relays, with an optional password (CPace). It
 reproduces [the test vectors](https://github.com/ngspades/atyha/blob/main/vectors/atyha-v1.json); every other implementation is checked against it.

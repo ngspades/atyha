@@ -1,6 +1,7 @@
 # Atyha for Godot 4 (pure GDScript)
 
-The Godot 4 implementation of [Atyha v1](../spec/atyha-v1.md), with no native code: the signalling (codes, CPace,
+**Multiplayer for Godot with no server to host, run or pay for:** players join by room code and connect directly.
+This is the Godot 4 implementation of [Atyha v1](../spec/atyha-v1.md), with no native code: the signalling (codes, CPace,
 sealing, the Nostr relays, the directory) is GDScript, and the peer connections are Godot's `WebRTCPeerConnection`
 (the webrtc-native plugin on desktop and mobile, the browser's on the web). Nothing to compile, every export
 platform, the web included. It replaced a GDExtension over the C library (in the git history); the C library itself
@@ -15,6 +16,8 @@ stays in [`../c`](../c).
 | `addons/atyha/lister.gd`, `directory.gd`, `dir_book.gd` | the directory of open rooms (spec 11): listing, messages, the lister's rules |
 | `addons/atyha/protocol.gd`, `nostr.gd`, `jobs.gd` | codes, CPace, messages; the relay transport; the worker queue |
 | `addons/atyha/crypto/` | SHA-512, ChaCha20-Poly1305, HKDF, ristretto255 (RFC 9496), secp256k1 and BIP-340 |
+| `demo/` | a small demo: host, join by code, players as circles moving over `@rpc` (desktop and web) |
+| `store/` | the Asset Store / Asset Library listing: text, AI disclosure, icon, thumbnail, screenshot |
 | `tests/` | vectors, interop peers, the WebRTC echo and the multiplayer check |
 | `tools/` | `fetch_webrtc.sh` (webrtc-native for the tests), `package.sh` (the addon zip), `asset_branch.sh` (the `godot-asset` branch) |
 
