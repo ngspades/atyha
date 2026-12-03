@@ -120,5 +120,7 @@ Emscripten programs that load plain scripts, `--pre-js`).
 - `pnpm test`: the CPace vectors of draft-irtf-cfrg-cpace-21, codes and the session over an in-memory bus.
 - `pnpm run vectors`: writes `../vectors/atyha-v1.json`.
 - `node tools/peer.ts host|join <code> [--app A] [--password P]`: the reference peer for interop tests.
+- `node tools/sigpeer.ts host|join <code> [--app A] [--password P]`: signalling only, with fake SDP strings, for
+  interop tests of implementations that run without WebRTC.
 - `node tools/relaycheck.ts <relays...>`: which relays deliver an Atyha event, and how fast.
 - `pnpm run example:web`: builds `examples/web/` (host or join from a page).

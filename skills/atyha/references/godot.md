@@ -1,34 +1,34 @@
 # Atyha in Godot 4
 
-Two layers, both in `godot/` in the repository (read `godot/README.md` there for everything):
+Use the **pure GDScript addon** in `gdscript/addons/atyha/` of the repository (read `gdscript/README.md` and
+`gdscript/addons/atyha/README.md` there). No native code of its own: it runs on every platform Godot exports to,
+**web exports included**, with nothing to compile.
 
-- a **GDExtension** wrapping the C library: the classes `Atyha`, `AtyhaHost`, `AtyhaJoiner`, `AtyhaLister`;
-- **`addons/atyha/atyha_peers.gd`**: a Node that runs the signalling and Godot's `WebRTCPeerConnection` and
-  hands over open channels.
-- **`addons/atyha/atyha_multiplayer.gd`**: the same behind Godot's high-level multiplayer (`@rpc`,
-  `MultiplayerSpawner`, `MultiplayerSynchronizer`). Use it for Godot-only games.
+- `atyha_multiplayer.gd`: Godot's high-level multiplayer (`@rpc`, `MultiplayerSpawner`,
+  `MultiplayerSynchronizer`) behind a room code. Use it for Godot-only games.
+- `atyha_peers.gd`: open `reliable`/`unreliable` WebRTCDataChannels that interoperate with every Atyha client
+  (browser, Unity, C, Go).
+- `host.gd` / `joiner.gd`: the signalling alone, with the same signals and methods as the GDExtension's
+  `AtyhaHost` / `AtyhaJoiner` (below).
 
-WebRTC comes from `godotengine/webrtc-native` 1.2.2-stable. Tested on macOS arm64 with Godot 4.7.2 (built against
-the 4.3 API, so 4.3+ loads it), with interop against the TS, C, Go and C# builds over the real relays.
+Tested on macOS arm64 with Godot 4.7.2 (vectors, interop with the TS reference over the real relays, real WebRTC
+echo both ways, RPCs, and a web export joining a TS host). The public room directory (listing open rooms) is not
+in the GDScript addon yet; the GDExtension in `godot/` has it but must be compiled per platform.
 
-## Install (built from source for now)
+## Install
 
-There is no prebuilt release of the extension yet. On macOS:
+1. Copy `gdscript/addons/atyha/` from the repository into the game's `addons/` (or the zip that
+   `gdscript/tools/package.sh` makes, or the Asset Library entry when it exists).
+2. Desktop and mobile need WebRTC: install the **WebRTC plugin** (`webrtc-native`) from the Asset Library or
+   https://github.com/godotengine/webrtc-native/releases (it unpacks to `addons/webrtc_native/`). Web exports use
+   the browser's WebRTC and need nothing.
+3. Reopen the project (or `godot --headless --path <project> --import`).
 
-```bash
-git clone https://github.com/ngspades/atyha && cd atyha/godot
-brew install cmake libsodium curl            # libcurl 8.11+ with WebSockets (macOS's own has none)
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$(brew --prefix curl);$(brew --prefix)"
-cmake --build build
-tools/fetch_webrtc.sh
-```
+The scripts have no `class_name`: `preload("res://addons/atyha/atyha_multiplayer.gd")` and friends, so they
+never clash with the GDExtension's classes.
 
-Then copy `example/addons/atyha/` and `example/addons/webrtc_native/` into the game's `addons/` and reopen the
-project (or run `godot --headless --path <project> --import`). Linux and Windows build the same way with their
-own libcurl and libsodium (see `godot/README.md`); Android and iOS need cross-compiled libcurl and libsodium.
-**Web exports are not supported** by the extension; for a web build, use the JS package in the page instead.
-Shipping on macOS: bundle Homebrew's `libcurl.4.dylib` (and its dependencies) next to the extension or link a
-static libcurl, then sign.
+The cryptography of the handshake runs on the `WorkerThreadPool` (0.1 to 0.3 s per step), so frames do not
+stall; a web export without threads runs it on the main thread (a short hitch while joining).
 
 ## Using atyha_peers.gd
 
@@ -95,15 +95,17 @@ func join(code: String) -> void:
 
 ## Signalling classes directly
 
+`host.gd` and `joiner.gd` (pure GDScript) and the GDExtension's `AtyhaHost` / `AtyhaJoiner` share this API:
+
 ```gdscript
-var host := AtyhaHost.new()
+var host := preload("res://addons/atyha/host.gd").new()   # or AtyhaHost.new() with the GDExtension
 host.opened.connect(func(): print(host.get_display_code()))
 host.offer_received.connect(func(attempt: String, sdp: String, meta: Dictionary):
     host.answer(attempt, make_answer(sdp)))         # or host.reject(attempt, "room full")
 host.open(APP_ID, "", password, ice_servers, {"name": "srv"})
 # every frame: host.poll(); host.close() closes the room
 
-var j := AtyhaJoiner.new()
+var j := preload("res://addons/atyha/joiner.gd").new()   # or AtyhaJoiner.new()
 j.need_offer.connect(func(ice_servers: Array, host_meta: Dictionary): j.set_offer(make_offer(ice_servers)))
 j.answered.connect(func(sdp: String): pc.set_remote_description("answer", sdp))
 j.failed.connect(func(error_name: String, reason: String): pass)
@@ -114,7 +116,9 @@ j.join(APP_ID, code, password, {"player": "p1"})
 Offers and answers must be complete (no trickle): `atyha_peers.gd` shows how to collect candidates from Godot's
 trickle-style API and write them into the SDP.
 
-## Directory
+## Directory (GDExtension only for now)
+
+The GDScript addon does not list rooms yet. With the GDExtension in `godot/`:
 
 ```gdscript
 host.opened.connect(func(): host.set_listing("Ana's room", 1, 4, false))  # name, players, max, password

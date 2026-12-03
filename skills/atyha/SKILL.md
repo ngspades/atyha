@@ -32,7 +32,7 @@ Look at the project before writing code (package.json, `*.csproj`/`Packages/mani
 | --- | --- | --- |
 | a browser (any JS/TS engine or canvas), Electron, Node | [references/javascript.md](references/javascript.md) | `npm i atyha` |
 | Unity (C#), or another .NET program | [references/unity-csharp.md](references/unity-csharp.md) | `com.ngspades.atyha` by git URL |
-| Godot 4 | [references/godot.md](references/godot.md) | GDExtension + `atyha_peers.gd`, built from source |
+| Godot 4 | [references/godot.md](references/godot.md) | `gdscript/addons/atyha` (pure GDScript, web too) + the WebRTC plugin |
 | C or C++ (own engine, SDL, raylib, Emscripten) | [references/c.md](references/c.md) | CMake, `atyha/c` |
 | Go (Ebitengine, servers, bots) | [references/go.md](references/go.md) | `go get github.com/ngspades/atyha/go` |
 

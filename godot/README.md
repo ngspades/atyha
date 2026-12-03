@@ -3,6 +3,10 @@
 [Atyha](../spec/atyha-v1.md) in Godot: join a host by a short room code (`HK4M-7TRW`)
 over WebRTC, signalled through public Nostr relays, with an optional password (CPace).
 
+**For games, prefer [`../gdscript`](../gdscript):** the same API (and `atyha_peers.gd`, `atyha_multiplayer.gd`) in
+pure GDScript, with nothing to compile and web exports supported. This GDExtension stays for programs that
+already link the C library.
+
 Two layers:
 
 | layer | what | where |

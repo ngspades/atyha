@@ -21,6 +21,7 @@ _Atyha_ is Guarani: _aty_, a gathering, and _-ha_, the place: **the meeting plac
 | [`c/`](c/) | C, poll driven, native and Emscripten |
 | [`go/`](go/) | Go, with pion/webrtc |
 | [`csharp/`](csharp/) | C#, pure managed, and a Unity package |
+| [`gdscript/`](gdscript/) | Godot 4 in pure GDScript: no native code, every export platform (web included), RPCs by room code |
 | [`godot/`](godot/) | Godot 4: a GDExtension and GDScript helpers |
 | [`docs/`](docs/) | The documentation site (Typst) |
 | [`skills/`](skills/atyha/SKILL.md) | An agent skill: coding agents add Atyha to a game |

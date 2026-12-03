@@ -1,0 +1,33 @@
+// Signalling-only peer for interop tests with implementations that run without WebRTC
+// (fake SDP strings): node tools/sigpeer.ts host|join <code> [--app A] [--password P]
+import { Host, join, displayCode, JoinError } from '../src/index.ts';
+
+const args = process.argv.slice(2);
+const opt = (f: string, d: string) => (args.indexOf(f) >= 0 ? args[args.indexOf(f) + 1] : d);
+const app = opt('--app', 'atyha-example');
+const password = opt('--password', '');
+const t0 = Date.now();
+
+if (args[0] === 'host') {
+  const host = new Host({
+    app, password, meta: { name: 'ts host' },
+    onOpen: () => console.log('CODE', displayCode(host.code)),
+    onOffer: ({ sdp, meta }) => {
+      console.log('OFFER', JSON.stringify(meta), sdp);
+      return { sdp: 'answer-from-ts' };
+    },
+  });
+  setTimeout(() => { host.close(); process.exit(0); }, 90_000);
+} else {
+  try {
+    const r = await join({ app, code: args[1], password, meta: { player: 'ts joiner' }, makeOffer: async (_ice, hostMeta) => {
+      console.log('PAKE ok, host meta', JSON.stringify(hostMeta), `after ${Date.now() - t0} ms`);
+      return 'offer-from-ts';
+    } });
+    console.log('ANSWER', r.sdp, `after ${Date.now() - t0} ms`);
+    process.exit(0);
+  } catch (e) {
+    console.log('FAILED', e instanceof JoinError ? e.code : '', (e as Error).message);
+    process.exit(2);
+  }
+}

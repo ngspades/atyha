@@ -15,3 +15,4 @@ godot/example/addons/webrtc_native/
 .DS_Store
 *.log
 ts/examples/web/main.js
+gdscript/addons/webrtc_native/
