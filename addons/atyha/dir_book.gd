@@ -6,18 +6,24 @@
 extends RefCounted
 
 const Directory := preload("res://addons/atyha/directory.gd")
+const MAX_TOMBSTONES := 256
 
 var min_pow := Directory.LISTER_MIN_POW
 var entries := {}  # code -> {code, name, players, max, password, pow, seen, pubkey}
+## an accepted gone, kept 75 s so that older rooms of the same key (replayed newest first) stay out
+var tombstones := {}  # code + " " + pubkey -> {code, pubkey, created_at, seen}
 var _last := 0
 
 func _clock(now: int) -> int:
 	_last = max(_last, now)
 	return _last
 
-## drops the entries 75 s old or more; true when any went
+## drops the entries 75 s old or more (and the tombstones as old); true when an entry went
 func expire(now: int) -> bool:
 	var t := _clock(now)
+	for k in tombstones.keys():
+		if t - int(tombstones[k]["seen"]) >= Directory.LIFETIME_MS:
+			tombstones.erase(k)
 	var any := false
 	for code in entries.keys():
 		if t - int(entries[code]["seen"]) >= Directory.LIFETIME_MS:
@@ -37,9 +43,14 @@ func receive(content: String, info: Dictionary, now: int) -> bool:
 	var pubkey: String = info["pubkey"]
 	var code: String = m["code"]
 	if m["t"] == "gone":
+		_bury(code, pubkey, int(info["created_at"]), t)
 		if entries.has(code) and entries[code]["pubkey"] == pubkey:
 			entries.erase(code)
 			return true
+		return changed
+	# the room closed after this was sent: its gone came first (a relay replays newest first), or in the same second
+	var dead = tombstones.get(code + " " + pubkey)
+	if dead != null and int(info["created_at"]) <= int(dead["created_at"]):
 		return changed
 	if entries.has(code):
 		var cur: Dictionary = entries[code]
@@ -69,6 +80,22 @@ func receive(content: String, info: Dictionary, now: int) -> bool:
 	entries[code] = {"code": code, "name": m["name"], "players": m["n"], "max": m["max"], "password": m["pw"],
 		"pow": int(info["pow"]), "seen": t, "pubkey": pubkey}
 	return true
+
+## records a tombstone for a gone; at most 256, the one received first (then smallest code, pubkey) goes
+func _bury(code: String, pubkey: String, created_at: int, t: int) -> void:
+	var key := code + " " + pubkey
+	if tombstones.has(key):
+		var old: Dictionary = tombstones[key]
+		old["created_at"] = max(int(old["created_at"]), created_at)
+		old["seen"] = t
+		return
+	if tombstones.size() >= MAX_TOMBSTONES:
+		var low = null
+		for d in tombstones.values():
+			if low == null or d["seen"] < low["seen"] or (d["seen"] == low["seen"] and (d["code"] < low["code"] or (d["code"] == low["code"] and d["pubkey"] < low["pubkey"]))):
+				low = d
+		tombstones.erase(low["code"] + " " + low["pubkey"])
+	tombstones[key] = {"code": code, "pubkey": pubkey, "created_at": created_at, "seen": t}
 
 ## the open rooms, sorted by code: {code, name, players, max, password, pow, seen_ms}
 func rooms(now: int) -> Array:
