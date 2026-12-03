@@ -10,10 +10,10 @@ The images are in this folder; `thumbnail.html` and `icon.html` are their source
 | Title | Atyha: multiplayer with no server |
 | Category | Scripts (Asset Library) / Networking or Scripts (Asset Store, whichever it offers) |
 | Godot version | 4.3 (works on 4.3 and later; tested on 4.7.2) |
-| Version | 0.1.0 |
+| Version | 0.1.1 |
 | License | MIT |
 | Repository | https://github.com/ngspades/atyha |
-| Download | branch `godot-asset`, tag `godot-v0.1.0` (the addon at `addons/atyha/` from the root) |
+| Download | branch `godot-asset`, tag `godot-v0.1.1`, commit `56b4aea79e0dac4b8e609bb39bd68d7f9e0478ba` (the addon at `addons/atyha/` from the root) |
 | Issues | https://github.com/ngspades/atyha/issues |
 | Icon (Asset Library, square) | `icon.png` (raw URL: https://raw.githubusercontent.com/ngspades/atyha/main/godot/store/icon.png) |
 | Thumbnail (Asset Store, 16:9) | `thumbnail.png` |
