@@ -94,7 +94,7 @@ behave the same way and run the same test vectors. Details: #xref("protocol", an
   [C], [#xref("c")[`c/`]: native and Emscripten, poll driven, no threads], [any stack; the example uses libdatachannel],
   [Go], [#xref("go")[`go/`]], [pion/webrtc],
   [C\# / Unity], [#xref("csharp")[`csharp/`]: pure managed, a UPM package], [com.unity.webrtc],
-  [Godot 4], [#xref("godot")[`godot/`]: a GDExtension over the C library], [webrtc-native],
+  [Godot 4], [#xref("godot")[`godot/`]: pure GDScript, every export platform (web included)], [webrtc-native, or the browser's],
 )
 
 Every implementation reproduces the same

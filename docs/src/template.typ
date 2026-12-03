@@ -43,7 +43,7 @@
   (id: "csharp", nav: "C# and Unity", chapter: "C# and Unity", title: "C# and Unity",
    desc: "The pure managed library, its Unity package and the Unity WebRTC glue."),
   (id: "godot", nav: "Godot", chapter: "Godot", title: "Godot",
-   desc: "The GDExtension and the GDScript helpers for Godot 4."),
+   desc: "The pure GDScript addon for Godot 4: room codes, raw channels and RPCs, every export platform."),
 )
 
 #let page-info(id) = pages.find(p => p.id == id)

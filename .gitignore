@@ -8,11 +8,10 @@ obj/
 _deps/
 .godot/
 docs/site/
-godot/example/addons/webrtc_native/
+godot/addons/webrtc_native/
 *.dylib
 *.so
 *.dll
 .DS_Store
 *.log
 ts/examples/web/main.js
-gdscript/addons/webrtc_native/

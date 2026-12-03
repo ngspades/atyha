@@ -1,31 +1,28 @@
 # Atyha in Godot 4
 
-Use the **pure GDScript addon** in `gdscript/addons/atyha/` of the repository (read `gdscript/README.md` and
-`gdscript/addons/atyha/README.md` there). No native code of its own: it runs on every platform Godot exports to,
+Use the **pure GDScript addon** in `godot/addons/atyha/` of the repository (read `godot/README.md` and
+`godot/addons/atyha/README.md` there). No native code of its own: it runs on every platform Godot exports to,
 **web exports included**, with nothing to compile.
 
 - `atyha_multiplayer.gd`: Godot's high-level multiplayer (`@rpc`, `MultiplayerSpawner`,
   `MultiplayerSynchronizer`) behind a room code. Use it for Godot-only games.
 - `atyha_peers.gd`: open `reliable`/`unreliable` WebRTCDataChannels that interoperate with every Atyha client
   (browser, Unity, C, Go).
-- `host.gd` / `joiner.gd`: the signalling alone, with the same signals and methods as the GDExtension's
-  `AtyhaHost` / `AtyhaJoiner` (below).
+- `host.gd` / `joiner.gd`: the signalling alone (below); `lister.gd`: the public directory of open rooms.
 
 Tested on macOS arm64 with Godot 4.7.2 (vectors, interop with the TS reference over the real relays, real WebRTC
-echo both ways, RPCs, and a web export joining a TS host). The public room directory (listing open rooms) is not
-in the GDScript addon yet; the GDExtension in `godot/` has it but must be compiled per platform.
+echo both ways, RPCs, the directory both ways, and a web export joining a TS host).
 
 ## Install
 
-1. Copy `gdscript/addons/atyha/` from the repository into the game's `addons/` (or the zip that
-   `gdscript/tools/package.sh` makes, or the Asset Library entry when it exists).
+1. Copy `godot/addons/atyha/` from the repository into the game's `addons/` (or the zip that
+   `godot/tools/package.sh` makes, or the Asset Library entry when it exists).
 2. Desktop and mobile need WebRTC: install the **WebRTC plugin** (`webrtc-native`) from the Asset Library or
    https://github.com/godotengine/webrtc-native/releases (it unpacks to `addons/webrtc_native/`). Web exports use
    the browser's WebRTC and need nothing.
 3. Reopen the project (or `godot --headless --path <project> --import`).
 
-The scripts have no `class_name`: `preload("res://addons/atyha/atyha_multiplayer.gd")` and friends, so they
-never clash with the GDExtension's classes.
+The scripts have no `class_name`: use `preload("res://addons/atyha/atyha_multiplayer.gd")` and friends.
 
 The cryptography of the handshake runs on the `WorkerThreadPool` (0.1 to 0.3 s per step), so frames do not
 stall; a web export without threads runs it on the main thread (a short hitch while joining).
@@ -88,6 +85,8 @@ func join(code: String) -> void:
 
 - The host is peer 1; Godot relays between joiners (`server_relay`). `max_players` counts the host.
 - `protocol` is the game's network version: mismatches are refused with "different game version".
+- `listed: {"name": "Ana's room", "max": 4}` lists the room in the public directory; the player count follows
+  the connected peers.
 - `join_failed` errors: the atyha names, plus `webrtc` and `timeout` (direct connection failed: TURN needed).
 - `net.close()` leaves; joiners of a closed room get `multiplayer.server_disconnected`.
 - These connections talk to Godot games only. To exchange raw messages with browser, Unity, C or Go atyha
@@ -95,17 +94,17 @@ func join(code: String) -> void:
 
 ## Signalling classes directly
 
-`host.gd` and `joiner.gd` (pure GDScript) and the GDExtension's `AtyhaHost` / `AtyhaJoiner` share this API:
+`host.gd` and `joiner.gd`:
 
 ```gdscript
-var host := preload("res://addons/atyha/host.gd").new()   # or AtyhaHost.new() with the GDExtension
+var host := preload("res://addons/atyha/host.gd").new()
 host.opened.connect(func(): print(host.get_display_code()))
 host.offer_received.connect(func(attempt: String, sdp: String, meta: Dictionary):
     host.answer(attempt, make_answer(sdp)))         # or host.reject(attempt, "room full")
 host.open(APP_ID, "", password, ice_servers, {"name": "srv"})
 # every frame: host.poll(); host.close() closes the room
 
-var j := preload("res://addons/atyha/joiner.gd").new()   # or AtyhaJoiner.new()
+var j := preload("res://addons/atyha/joiner.gd").new()
 j.need_offer.connect(func(ice_servers: Array, host_meta: Dictionary): j.set_offer(make_offer(ice_servers)))
 j.answered.connect(func(sdp: String): pc.set_remote_description("answer", sdp))
 j.failed.connect(func(error_name: String, reason: String): pass)
@@ -116,15 +115,16 @@ j.join(APP_ID, code, password, {"player": "p1"})
 Offers and answers must be complete (no trickle): `atyha_peers.gd` shows how to collect candidates from Godot's
 trickle-style API and write them into the SDP.
 
-## Directory (GDExtension only for now)
-
-The GDScript addon does not list rooms yet. With the GDExtension in `godot/`:
+## Directory
 
 ```gdscript
-host.opened.connect(func(): host.set_listing("Ana's room", 1, 4, false))  # name, players, max, password
-var lister := AtyhaLister.new()
-lister.open(APP_ID)
-# every frame: lister.poll()
-for r in lister.rooms():   # {code, name, players, max, password, pow, seen_ms}
-    print(Atyha.display_code(r.code), " ", r.name, " ", r.players, "/", r.max)
+host.opened.connect(func(): host.set_listing("Ana's room", 1, 4, false))  # name, players, max, password -> Error
+var lister := preload("res://addons/atyha/lister.gd").new()
+lister.changed.connect(func(): render(lister.rooms()))   # [{code, name, players, max, password, pow, seen_ms}]
+lister.open(APP_ID)                                       # min_pow: 16 bits by default
+# every frame: lister.poll() (and host.poll()); join a room with its code as usual
 ```
+
+Listing makes the code public (a password room still needs the password). The host re-announces every 30 s and
+sends `gone` after `close()`. An entry expires 75 s after its last announcement; a listing is a hint, so the
+join may still fail with `no_room` or `rejected`.
