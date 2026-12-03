@@ -5,6 +5,8 @@ Two layers, both in `godot/` in the repository (read `godot/README.md` there for
 - a **GDExtension** wrapping the C library: the classes `Atyha`, `AtyhaHost`, `AtyhaJoiner`, `AtyhaLister`;
 - **`addons/atyha/atyha_peers.gd`**: a Node that runs the signalling and Godot's `WebRTCPeerConnection` and
   hands over open channels.
+- **`addons/atyha/atyha_multiplayer.gd`**: the same behind Godot's high-level multiplayer (`@rpc`,
+  `MultiplayerSpawner`, `MultiplayerSynchronizer`). Use it for Godot-only games.
 
 WebRTC comes from `godotengine/webrtc-native` 1.2.2-stable. Tested on macOS arm64 with Godot 4.7.2 (built against
 the 4.3 API, so 4.3+ loads it), with interop against the TS, C, Go and C# builds over the real relays.
@@ -60,14 +62,36 @@ func _on_peer(p) -> void:
 - Pitfall: lambdas connected to a `WebRTCPeerConnection`'s signals that capture the connection make a reference
   cycle and Godot hangs on exit. `Peer.unhook()` disconnects the script's own; do the same for yours.
 
-## Godot's high-level multiplayer (RPCs, MultiplayerSynchronizer)
+## Godot's high-level multiplayer (recommended for Godot-only games)
 
-Godot's `WebRTCMultiplayerPeer` can carry `@rpc` calls and `MultiplayerSynchronizer` over WebRTC connections, but
-`atyha_peers.gd` creates its own two-channel connections (the Atyha profile), not the channel layout
-`WebRTCMultiplayerPeer` expects. Either send your own messages over `reliable`/`unreliable` (simplest), or
-use the signalling classes (`AtyhaHost.offer_received` / `answer`, `AtyhaJoiner.need_offer` / `set_offer`) with
-peer connections you create and add to a `WebRTCMultiplayerPeer` (`create_server`/`create_client`, `add_peer`).
-The second route means the peers will not interoperate with non-Godot Atyha clients. Say which one you choose.
+`addons/atyha/atyha_multiplayer.gd` puts a `WebRTCMultiplayerPeer` behind a room code, so the game uses
+Godot's own API: `@rpc`, `MultiplayerSpawner`, `MultiplayerSynchronizer`, `multiplayer.peer_connected`,
+`server_disconnected`. Port an ENet game by replacing `create_server(port)` / `create_client(ip, port)`
+with these calls; nothing else changes.
+
+```gdscript
+const AtyhaMultiplayer := preload("res://addons/atyha/atyha_multiplayer.gd")
+var net := AtyhaMultiplayer.new()
+
+func _ready() -> void:
+    add_child(net)
+    net.room_opened.connect(func(code): $Code.text = code)               # host
+    net.joined.connect(func(): $Status.text = "connected")               # joiner
+    net.join_failed.connect(func(error, reason): $Status.text = error + ": " + reason)
+
+func host() -> void:
+    net.host_game(APP_ID, {"max_players": 4, "protocol": "1", "password": ""})
+
+func join(code: String) -> void:
+    net.join_game(APP_ID, code, {"protocol": "1", "password": ""})
+```
+
+- The host is peer 1; Godot relays between joiners (`server_relay`). `max_players` counts the host.
+- `protocol` is the game's network version: mismatches are refused with "different game version".
+- `join_failed` errors: the atyha names, plus `webrtc` and `timeout` (direct connection failed: TURN needed).
+- `net.close()` leaves; joiners of a closed room get `multiplayer.server_disconnected`.
+- These connections talk to Godot games only. To exchange raw messages with browser, Unity, C or Go atyha
+  clients, use `atyha_peers.gd` (above) instead.
 
 ## Signalling classes directly
 
