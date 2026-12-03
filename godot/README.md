@@ -157,6 +157,57 @@ host.opened.connect(func(): host.set_listing("Sala do Gustavo", 1, 4, false))  #
 One libcurl WebSocket backend is shared by every live host and joiner of the process; it is
 created by the first and freed with the last.
 
+## High-level multiplayer: `addons/atyha/atyha_multiplayer.gd`
+
+Godot's own multiplayer API (`@rpc`, `MultiplayerSpawner`, `MultiplayerSynchronizer`, `peer_connected`,
+`server_disconnected`...) over atyha. The host gets a code instead of an IP and port; the rest of the game is
+written as with ENet.
+
+```gdscript
+const AtyhaMultiplayer := preload("res://addons/atyha/atyha_multiplayer.gd")
+const APP_ID := "my-game-3f9a6c1e7b2d4a80"     # your own long random id
+
+var net := AtyhaMultiplayer.new()
+
+func _ready() -> void:
+    add_child(net)
+    net.room_opened.connect(func(code): $Code.text = code)          # host: "HK4M-7TRW"
+    net.joined.connect(func(): $Status.text = "connected")
+    net.join_failed.connect(func(error, reason): $Status.text = error + ": " + reason)
+    multiplayer.peer_connected.connect(_spawn_player)              # as with ENet
+
+func host() -> void:
+    net.host_game(APP_ID, {"max_players": 4, "protocol": "1"})     # sets multiplayer.multiplayer_peer
+
+func join(code: String) -> void:
+    net.join_game(APP_ID, code, {"protocol": "1"})
+```
+
+- The host is peer 1 (the server). Joiners connect to it only and Godot relays between them
+  (`SceneMultiplayer.server_relay`, on by default), so `rpc()` from a joiner reaches every peer.
+- `host_game(app, options)`: `password`, `meta` (sent to joiners), `max_players` (host included; 0 for no
+  limit), `protocol` (joiners with another value are refused with "different game version"), `ice` (STUN/TURN,
+  sent to joiners), `code` (reopen a known code), `listed` (`{name, max}`: list the room in the directory;
+  `net.room.set_listing(...)` updates it).
+- `join_game(app, code, options)`: `password`, `meta`, `protocol`, `ice`. Results: `joined` (and
+  `multiplayer.connected_to_server`) or `join_failed(error, reason)` with the atyha error names, `webrtc`, or
+  `timeout` when the direct connection did not open (a strict network may need TURN).
+- `net.close()` leaves (the host closes the room; joiners get `server_disconnected`). `net.peer_meta(id)` gives
+  a joiner's meta on the host.
+- The connections use the channels `WebRTCMultiplayerPeer` makes, not the atyha profile (`reliable` /
+  `unreliable`), so a game on this script talks to Godot games only. For raw channels that interoperate with
+  every atyha client (browser, Unity, C, Go), use `atyha_peers.gd`.
+
+Checked with `example/mp_test.tscn` over the real public relays (macOS arm64, Godot 4.7.2): RPCs host to joiner,
+joiner to host and joiner to joiner through the host, unreliable RPCs, a third joiner refused with `room full`, a
+different `protocol` refused, a joiner leaving (`peer_disconnected` everywhere) and the host closing
+(`server_disconnected` on every joiner).
+
+```sh
+godot --headless --audio-driver Dummy --path example res://mp_test.tscn -- host
+godot --headless --audio-driver Dummy --path example res://mp_test.tscn -- join <code> --name ana
+```
+
 ## Peers: `addons/atyha/atyha_peers.gd`
 
 A Node that runs both layers and hands over open channels:
@@ -250,7 +301,8 @@ src/                      AtyhaHost, AtyhaJoiner, Atyha, registration
 tools/fetch_webrtc.sh     webrtc-native 1.2.2-stable -> example/addons/webrtc_native
 example/project.godot     the example project
 example/main.tscn/.gd     UI + headless CLI (echo contract, directory "list")
-example/addons/atyha/    atyha.gdextension, atyha_peers.gd, bin/ (built)
+example/mp_test.tscn/.gd  headless check of atyha_multiplayer.gd (RPCs between host and joiners)
+example/addons/atyha/    atyha.gdextension, atyha_peers.gd, atyha_multiplayer.gd, bin/ (built)
 ```
 
 `example/addons/atyha/bin/` and `example/addons/webrtc_native/` are build/download outputs
