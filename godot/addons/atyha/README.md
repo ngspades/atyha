@@ -1,8 +1,9 @@
 # Atyha for Godot 4 (pure GDScript)
 
-Online multiplayer by room code: one player hosts and gets a code like `HK4M-7TRW`, friends type it and join.
-No server of your own: the WebRTC offer and answer travel through public Nostr relays, then the players talk
-directly. An optional password protects the room (CPace). MIT. https://github.com/ngspades/atyha
+**Online multiplayer with no server.** No game server, no signalling server: nothing to host, run or pay for. One
+player hosts and gets a code like `HK4M-7TRW`, friends type it and join. The connection details travel through free
+public Nostr relays, then the players talk directly over WebRTC; the host's own game is the server. An optional
+password protects the room (CPace). MIT. https://github.com/ngspades/atyha
 
 ## Install
 

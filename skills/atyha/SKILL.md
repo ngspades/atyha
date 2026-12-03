@@ -1,12 +1,13 @@
 ---
 name: atyha
-description: Add online peer-to-peer multiplayer to a game with Atyha, where players join a friend's match by a short room code (HK4M-7TRW) over WebRTC, with no game server or signaling server of your own. Use it when someone wants to add multiplayer, online co-op, versus, "play with a friend", invite codes, room codes, a lobby, LAN-less online play or WebRTC data channels to a game, or uses the `atyha` npm package, the Atyha Unity package, the Godot addon, the C library or the Go module. Works for browser games (PixiJS, Phaser, Three.js, Babylon.js, Kaplay, plain canvas), Node, Unity, Godot 4, C/C++ and Go.
+description: Add online multiplayer to a game with NO server to host, run or pay for, using Atyha: players join a friend's match by a short room code (HK4M-7TRW) and connect directly over WebRTC (no game server, no signaling server). Use it when someone wants to add multiplayer, online co-op, versus, "play with a friend", invite codes, room codes, a lobby, LAN-less online play or WebRTC data channels to a game, or uses the `atyha` npm package, the Atyha Unity package, the Godot addon, the C library or the Go module. Works for browser games (PixiJS, Phaser, Three.js, Babylon.js, Kaplay, plain canvas), Node, Unity, Godot 4, C/C++ and Go.
 license: MIT
 ---
 
 # Atyha: P2P multiplayer by room code
 
-Atyha lets one player **host** a room and others **join** it by typing a short code. The two sides find each
+Atyha gives a game **online multiplayer with no server**: nothing to host, run, scale or pay for. One player
+**hosts** a room and others **join** it by typing a short code. The two sides find each
 other through public Nostr relays (the WebRTC offer and answer travel there, encrypted), then talk directly over
 WebRTC data channels. The developer deploys nothing: no game server, no signaling server, no accounts.
 

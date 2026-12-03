@@ -1,6 +1,7 @@
 # Atyha for Godot 4 (pure GDScript)
 
-The Godot 4 implementation of [Atyha v1](../spec/atyha-v1.md), with no native code: the signalling (codes, CPace,
+**Multiplayer for Godot with no server to host, run or pay for:** players join by room code and connect directly.
+This is the Godot 4 implementation of [Atyha v1](../spec/atyha-v1.md), with no native code: the signalling (codes, CPace,
 sealing, the Nostr relays, the directory) is GDScript, and the peer connections are Godot's `WebRTCPeerConnection`
 (the webrtc-native plugin on desktop and mobile, the browser's on the web). Nothing to compile, every export
 platform, the web included. It replaced a GDExtension over the C library (in the git history); the C library itself

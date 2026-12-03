@@ -1,8 +1,10 @@
 {
   "name": "atyha",
   "version": "0.2.0",
-  "description": "Join a friend's match by a short room code: WebRTC signalled through public Nostr relays, with an optional password (CPace). No server of your own.",
+  "description": "Multiplayer with no server: join a friend's match by a short room code over WebRTC, signalled through free public Nostr relays, with an optional password (CPace). Nothing to host, run or pay for.",
   "keywords": [
+    "no-server",
+    "serverless",
     "webrtc",
     "p2p",
     "nostr",

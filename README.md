@@ -2,10 +2,11 @@
 
 # Atyha
 
-Join a friend's match by a short room code, `HK4M-7TRW`, over WebRTC. The two sides find each other through
-**public Nostr relays**: no server of your own. An optional **password** protects the room with a PAKE (CPace),
-so the relays and anyone watching them learn nothing that lets them join a password room or tamper with the
-connection.
+**Multiplayer with no server.** No game server, no signalling server, no accounts: nothing to host, run, scale or
+pay for. One player hosts and gets a short room code, `HK4M-7TRW`; friends type it and join. The two sides find
+each other through free **public Nostr relays**, then talk directly over WebRTC. An optional **password** protects
+the room with a PAKE (CPace), so the relays and anyone watching them learn nothing that lets them join a password
+room or tamper with the connection.
 
 _Atyha_ is Guarani: _aty_, a gathering, and _-ha_, the place: **the meeting place**.
 
