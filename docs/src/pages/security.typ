@@ -84,6 +84,9 @@ work instead of pretending to prevent it:
 - Entries expire 75 s after the last announcement, so a fake room vanishes unless it keeps paying.
 - A lister keeps at most 256 entries and at most 4 per public key. When the list is full, a new entry replaces the
   weakest only if it carries more proof of work.
+- A lister remembers each `gone` for 75 s (at most 256 of them) and ignores any `room` of that code and key that is
+  not newer: relays replay stored events newest first, so a room's `gone` can arrive before its older `room`s, which
+  would otherwise bring the closed room back for up to 75 s.
 - The first key to list a code owns the entry: only that key can update or remove it. Someone who copies a fresh
   listing quickly can still win that race and show a different name or count for the code; the join, which the PAKE
   authenticates, is not affected.

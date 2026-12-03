@@ -121,7 +121,8 @@ lister.Dispose();                           // closes the subscription
 `Rooms` can be read from any thread (it is a copy). A listing is a hint: the room may be full or gone, and the join
 (section 7) decides. The lister keeps one entry per code (the first key to list it wins; only that key can
 change or remove it), drops an entry 75 s after its last `room`, and keeps at most 256 entries, 4 per key, evicting
-the lowest proof of work only for a higher one. Every directory event is checked (its id, then its BIP-340 signature,
+the lowest proof of work only for a higher one. After a `gone` it ignores that key's older `room`s for the code for
+75 s (relays replay newest first). Every directory event is checked (its id, then its BIP-340 signature,
 about 8 ms each here). Proof of work is mined in slices on the loop, never on the thread that draws frames:
 18 bits took 1 to 7 s here (managed SHA-256, three runs).
 

@@ -225,7 +225,9 @@ atyha_lister_close(lister);
 tests, or a function over `atyha_nostr_bus_open` as above).
 Proof of work (NIP-13) is mined by the host (1..40 bits; 18 is the usual) and counted by the
 lister (minimum 1..40 bits; `0` for 16), in small slices of the polls so the frame is
-not blocked. Entries expire 75 s after their last room; a listing is only a hint, so
+not blocked. Entries expire 75 s after their last room, and
+after a `gone` the older rooms of that code and key are ignored for 75 s (relays replay
+newest first); a listing is only a hint, so
 joining goes through the normal exchange. `atyha_pow_bits()` and `atyha_dir_topic()`
 expose the two pieces for tests.
 

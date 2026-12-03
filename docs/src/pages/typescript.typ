@@ -99,7 +99,8 @@ list.close();
 `players` and `max`. The host says `gone` when it closes. Each `room` and `gone` carries NIP-13 proof of work: a lister
 ignores those below `listRooms({ minPow })` (default 16 bits), which makes spam cost work. Mining runs in slices, so
 it does not block the page. `listRooms` drops an entry 75 s after its last announcement, and keeps the first
-publisher of a code (a later one cannot take over the entry). `minPow` must be 1 to 40.
+publisher of a code (a later one cannot take over the entry). After a `gone` it ignores that key's older `room`s
+for the code for 75 s (relays replay newest first). `minPow` must be 1 to 40.
 
 `dirTopicOf(app)`, `parseDirMessage`, `nostrDirBus({ relays?, WebSocket? })` and `memoryDirHub()` (tests) are the
 lower layer, as the room's bus is for the exchange.

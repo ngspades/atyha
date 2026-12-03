@@ -258,7 +258,7 @@ stacks cannot tell the two apart (com.unity.webrtc) or need the unreliable flag 
 `vectors/atyha-v1.json` holds the code, topic, CPace, key and sealing values for fixed inputs; every
 implementation MUST reproduce them. The relays of section 8 were checked on 2026-11-30. The same file holds the
 vectors of section 11: the directory topic, a mined event, 52 messages to accept or refuse, the listing checks and
-ten lister scenarios; every implementation runs all of them.
+sixteen lister scenarios; every implementation runs all of them.
 
 = 11. Directory: listing open rooms <protocol:11-directory>
 
@@ -348,18 +348,35 @@ they are still range-checked). `pow` 0 is not a value: it is an error like any o
    which the last accepted `room` for the code was received. The lister's clock is the wall clock (Unix time) used
    both for `seen` and for the 60 s rule below. An entry *expires* when `now - seen >= 75 s`: it is checked
    before every operation below and every time the list is read. Time moves only forward.
+   A *tombstone* is `{code, pubkey, created_at, seen}`: the `created_at` of an accepted `gone` and the local time
+   at which it was received. A tombstone expires like an entry, when `now - seen >= 75 s`, checked at the same
+   moments.
 3. Every directory event (`room`, `gone` and `ls`) is ignored unless its `created_at` is within 60 s of the lister's
    clock (a difference of exactly 60 s is accepted, 61 s is not). A `room` is accepted only if it also satisfies 11.2
    and its `id` has at least `minPow` bits (11.3). Then, in order:
-   1. If an unexpired entry for `code` exists: when its `pubkey` differs from the event's, ignore the event
+   1. If a tombstone for `code` and the event's `pubkey` exists and the event's `created_at` is not greater than
+      the tombstone's (equal included), ignore the event: the room closed after it was sent (step 4).
+   2. If an unexpired entry for `code` exists: when its `pubkey` differs from the event's, ignore the event
       (first seen wins); otherwise replace `name`, `players`, `max`, `password`, `pow` and `seen`.
-   2. Otherwise (a new code): if the event's `pubkey` already holds 4 entries, ignore the event.
-   3. Otherwise, if the list holds 256 entries, find the entry with the fewest `pow` bits (among equals, the one
+   3. Otherwise (a new code): if the event's `pubkey` already holds 4 entries, ignore the event.
+   4. Otherwise, if the list holds 256 entries, find the entry with the fewest `pow` bits (among equals, the one
       with the smallest `seen`, the oldest; among those still equal, the smallest `code` in byte order): the new entry replaces it only if its `pow` is strictly greater;
       otherwise ignore the event.
-   4. Otherwise add the entry.
+   5. Otherwise add the entry.
 4. A `gone` (with its proof of work, 11.3) removes the entry for its `code` only when the event's `pubkey` is the
-   entry's.
+   entry's. Whether or not it removed anything, the lister then records a tombstone for its `code` and `pubkey`:
+   if one exists already, its `created_at` becomes the larger of the two and its `seen` becomes now; otherwise, if
+   256 tombstones are held, the one with the smallest `seen` goes first (among equals, the smallest `code`, then
+   the smallest `pubkey`, in byte order), and the new one is added.
+
+   Relays answer the subscription of step 1 by replaying their stored events *newest first* (NIP-01), so a
+   lister that subscribes just after a room closed gets its `gone` before the older `room`s it ends. Without a
+   tombstone that `gone` finds no entry, and the older `room`s then create one that lives up to 75 s for a room
+   that no longer exists. The tombstone lives as long as an entry would, which, when the clocks agree, outlasts every
+   older `room` the 60 s rule still lets in. `created_at` has a resolution of 1 s, and a `room` sent in the same second as its `gone` is
+   ignored on purpose: a host sends `gone` last and then stops publishing with that key (11.4, step 3; the key is
+   drawn for one directory subscription), so every `room` of that key is older than its `gone`, even when their
+   seconds are equal. A `room` of a later second is accepted as usual.
 5. The list is read sorted by `code`, ascending (byte order).
 6. A listing is a hint: the room may be gone or full. The lister joins through the normal exchange, and a failure
    (`no_room`, `rejected`) is expected.
@@ -367,6 +384,8 @@ they are still range-checked). `pow` 0 is not a value: it is an error like any o
 == 11.6 Limits <protocol:directory-limits>
 
 A directory on public relays cannot stop spam, only make it cost. Proof of work prices each fake entry; the
-per-`pubkey` limit, the size cap with eviction by work, and the 75 s lifetime bound what one source can hold. A
+per-`pubkey` limit, the size cap with eviction by work, and the 75 s lifetime bound what one source can hold.
+Tombstones are capped at 256 for the same reason; a `gone` costs the same proof of work as a `room`, and a flood
+of them that pushes out a real tombstone only brings back the ghost listing it was there to stop. A
 first-seen `pubkey` can be raced by someone who copies a fresh listing, and then controls the `name` and `n` shown
 for that code; the join, which section 5 authenticates, is unaffected.

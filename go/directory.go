@@ -46,6 +46,7 @@ const (
 	dirMaxName       = 32
 	dirMaxEntries    = 256
 	dirPerPubkey     = 4
+	dirMaxTombstones = 256
 	dirLifetime      = 75 * time.Second
 	dirSkew          = 60 // seconds
 	dirAnnounceEvery = 30 * time.Second
@@ -634,6 +635,17 @@ type dirEntry struct {
 	pubkey string
 }
 
+// tombstone is an accepted gone (section 11.5, step 4), kept 75 s so that
+// older room messages of the same key (relays replay newest first) stay out.
+type tombstone struct {
+	code      string
+	pubkey    string
+	createdAt int64
+	seen      time.Time
+}
+
+type tombKey struct{ code, pubkey string }
+
 // Lister follows the directory of an application.
 type Lister struct {
 	opts   ListOptions
@@ -644,6 +656,7 @@ type Lister struct {
 	mu      sync.Mutex
 	bus     DirBus
 	entries map[string]*dirEntry
+	tombs   map[tombKey]*tombstone
 	ready   bool
 	lastLs  time.Time
 	closed  bool
@@ -760,6 +773,7 @@ func (l *Lister) onMessage(text string, ev EventInfo) {
 	case DirRoom:
 		changed = l.roomLocked(m, ev, now) || changed
 	case DirGone:
+		l.buryLocked(m.Code, ev.Pubkey, ev.CreatedAt, now)
 		if e, ok := l.entries[m.Code]; ok && e.pubkey == ev.Pubkey {
 			delete(l.entries, m.Code)
 			changed = true
@@ -771,9 +785,15 @@ func (l *Lister) onMessage(text string, ev EventInfo) {
 	}
 }
 
-// roomLocked: first seen pubkey wins; the same pubkey replaces its entry;
-// a full list gives its place to a room with more proof of work only.
+// roomLocked: a room no newer than a gone of its key is ignored; first seen
+// pubkey wins; the same pubkey replaces its entry; a full list gives its
+// place to a room with more proof of work only.
 func (l *Lister) roomLocked(m DirMessage, ev EventInfo, now time.Time) bool {
+	// the room closed after this was sent: its gone came first (a relay
+	// replays newest first), or in the same second
+	if t, ok := l.tombs[tombKey{m.Code, ev.Pubkey}]; ok && ev.CreatedAt <= t.createdAt {
+		return false
+	}
 	entry := RoomEntry{Code: m.Code, Name: m.Name, Players: m.N, Max: m.Max, Password: m.PW, Pow: ev.Pow, Seen: now}
 	if e, ok := l.entries[m.Code]; ok {
 		if e.pubkey != ev.Pubkey {
@@ -815,8 +835,42 @@ func (l *Lister) weakestLocked() RoomEntry {
 	return w.RoomEntry
 }
 
-// pruneLocked drops the entries whose lifetime (75 s) is over.
+// buryLocked records the tombstone of a gone, whether or not it removed an
+// entry: a repeat keeps the larger created_at and is seen now; at most 256,
+// the one seen first (then the lowest code, then pubkey) goes.
+func (l *Lister) buryLocked(code, pubkey string, createdAt int64, now time.Time) {
+	k := tombKey{code, pubkey}
+	if t, ok := l.tombs[k]; ok {
+		if createdAt > t.createdAt {
+			t.createdAt = createdAt
+		}
+		t.seen = now
+		return
+	}
+	if l.tombs == nil {
+		l.tombs = map[tombKey]*tombstone{}
+	}
+	if len(l.tombs) >= dirMaxTombstones {
+		var low *tombstone
+		for _, t := range l.tombs {
+			if low == nil || t.seen.Before(low.seen) ||
+				t.seen.Equal(low.seen) && (t.code < low.code || t.code == low.code && t.pubkey < low.pubkey) {
+				low = t
+			}
+		}
+		delete(l.tombs, tombKey{low.code, low.pubkey})
+	}
+	l.tombs[k] = &tombstone{code: code, pubkey: pubkey, createdAt: createdAt, seen: now}
+}
+
+// pruneLocked drops the entries and tombstones whose lifetime (75 s) is
+// over; true when an entry went.
 func (l *Lister) pruneLocked(now time.Time) bool {
+	for k, t := range l.tombs {
+		if now.Sub(t.seen) >= dirLifetime {
+			delete(l.tombs, k)
+		}
+	}
 	changed := false
 	for code, e := range l.entries {
 		if now.Sub(e.Seen) >= dirLifetime {

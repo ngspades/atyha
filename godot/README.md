@@ -75,7 +75,7 @@ Checked on 2026-12-03 (macOS arm64, Godot 4.7.2, real public relays):
 | test | result |
 | --- | --- |
 | every case of `vectors/atyha-v1.json`: topic, PRS, CI, generator, Ya, Yb, K, ISK, keys, sealing, code parsing | pass |
-| the directory vectors: topic, messages, every parse case, listing ranges, event id, mining (nonce 16868), the 10 lister scenarios | pass |
+| the directory vectors: topic, messages, every parse case, listing ranges, event id, mining (nonce 16868), the 16 lister scenarios | pass |
 | BIP-340: the signing vectors and all 19 verification vectors (`tests/bip340.txt`) | pass |
 | signalling with the TS reference both ways (`ts/tools/sigpeer.ts`): no password, `senha ✓`, `123`, a wrong password both ways | pass |
 | WebRTC echo contract (`tests/echo.tscn` and `ts/tools/peer.ts`): TS host / Godot joiner, Godot host / TS joiner (password), Godot / Godot | pass |

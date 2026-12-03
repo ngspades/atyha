@@ -203,6 +203,8 @@ namespace Atyha
         public const int MaxPerPubkey = 4;
         /// <summary>the skew allowed on created_at (spec 2, 7.3)</summary>
         public const int SkewSeconds = 60;
+        /// <summary>the most tombstones (accepted gones) a lister keeps (spec 11.5)</summary>
+        public const int MaxTombstones = 256;
 
         /// <summary>hex(SHA-256(lv_cat("atyha/1 directory", app))), spec 11.1</summary>
         public static string TopicOf(string app)
@@ -326,12 +328,24 @@ namespace Atyha
 
     /// <summary>
     /// The lister (spec 11.5): subscribes to the directory, asks with ls, keeps one entry per code.
+    /// An accepted gone leaves a tombstone for 75 s, so that older room events of the same key stay out.
     /// Rooms is safe to read from any thread; OnChange runs on the loop.
     /// </summary>
     public sealed class Lister : IDisposable
     {
+        /// <summary>spec 11.5: an accepted gone, kept 75 s so that older rooms of the same key (replayed newest first) stay out</summary>
+        sealed class Tombstone
+        {
+            public string Code;
+            public string Pubkey;
+            public long CreatedAt;
+            public DateTimeOffset Seen;
+        }
+
         readonly object gate = new object();
         readonly List<RoomEntry> entries = new List<RoomEntry>();
+        /// <summary>keyed by code + " " + pubkey</summary>
+        readonly Dictionary<string, Tombstone> tombstones = new Dictionary<string, Tombstone>(StringComparer.Ordinal);
         readonly ListOptions options;
         readonly AtyhaLoop loop;
         readonly Func<DateTimeOffset> clock;
@@ -438,6 +452,8 @@ namespace Atyha
         {
             bool changed = Sweep(now);
             if (!Accepts(info, now)) return changed;
+            // the room closed after this was sent: its gone came first (a relay replays newest first), or in the same second
+            if (tombstones.TryGetValue(m.Code + " " + info.Pubkey, out var dead) && info.CreatedAt <= dead.CreatedAt) return changed;
             var e = Find(m.Code);
             if (e != null)
             {
@@ -474,6 +490,7 @@ namespace Atyha
         {
             bool changed = Sweep(now);
             if (!Accepts(info, now)) return changed;
+            Bury(m.Code, info.Pubkey, info.CreatedAt, now);
             var e = Find(m.Code);
             if (e != null && e.Pubkey == info.Pubkey)
             {
@@ -481,6 +498,29 @@ namespace Atyha
                 changed = true;
             }
             return changed;
+        }
+
+        /// <summary>records a tombstone for a gone; at most 256, the one received first (then smallest code, pubkey) goes. Under the gate.</summary>
+        void Bury(string code, string pubkey, long createdAt, DateTimeOffset now)
+        {
+            var key = code + " " + pubkey;
+            if (tombstones.TryGetValue(key, out var old))
+            {
+                old.CreatedAt = Math.Max(old.CreatedAt, createdAt);
+                old.Seen = now;
+                return;
+            }
+            if (tombstones.Count >= Directory.MaxTombstones)
+            {
+                Tombstone low = null;
+                foreach (var d in tombstones.Values)
+                {
+                    if (low == null || d.Seen < low.Seen || (d.Seen == low.Seen && (string.CompareOrdinal(d.Code, low.Code) < 0
+                        || (d.Code == low.Code && string.CompareOrdinal(d.Pubkey, low.Pubkey) < 0)))) low = d;
+                }
+                tombstones.Remove(low.Code + " " + low.Pubkey);
+            }
+            tombstones[key] = new Tombstone { Code = code, Pubkey = pubkey, CreatedAt = createdAt, Seen = now };
         }
 
         bool Accepts(EventInfo info, DateTimeOffset now)
@@ -495,9 +535,15 @@ namespace Atyha
             return null;
         }
 
-        /// <summary>removes the entries whose last room is 75 s old or more; true when any went. Under the gate.</summary>
+        /// <summary>removes the entries whose last room is 75 s old or more (and the tombstones as old); true when an entry went. Under the gate.</summary>
         bool Sweep(DateTimeOffset now)
         {
+            if (tombstones.Count > 0)
+            {
+                List<string> dead = null;
+                foreach (var kv in tombstones) if (now - kv.Value.Seen >= Directory.Lifetime) (dead ??= new List<string>()).Add(kv.Key);
+                if (dead != null) foreach (var k in dead) tombstones.Remove(k);
+            }
             int before = entries.Count;
             entries.RemoveAll(e => now - e.Seen >= Directory.Lifetime);
             return entries.Count != before;

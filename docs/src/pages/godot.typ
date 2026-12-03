@@ -125,7 +125,7 @@ public relays):
 #table(
   columns: (1fr, auto),
   table.header([test], [result]),
-  [every vector of the exchange and of the directory (10 lister scenarios), BIP-340 signing and 19 verification vectors], [pass],
+  [every vector of the exchange and of the directory (16 lister scenarios), BIP-340 signing and 19 verification vectors], [pass],
   [signalling with the TS reference both ways: no password, non-ASCII and numeric passwords, a wrong password], [pass],
   [WebRTC echo contract with `ts/tools/peer.ts` both ways, and Godot with Godot], [pass],
   [RPCs: two joiners, joiner to joiner, room full, other protocol, leaving, the host closing], [pass],
