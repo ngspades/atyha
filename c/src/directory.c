@@ -26,6 +26,7 @@
 #define SKEW_MAX_S 4000000000LL
 #define ENTRIES_MAX 256
 #define PER_KEY_MAX 4
+#define TOMBSTONES_MAX 256
 #define NAME_MAX_CP 32
 #define NAME_MAX_BYTES 128
 #define LISTED_MAX 255
@@ -340,6 +341,15 @@ typedef struct lentry {
     char pubkey[65];
 } lentry;
 
+/* spec 11.5: an accepted gone, kept 75 s so that older rooms of the same key
+   (relays replay newest first) stay out */
+typedef struct ltomb {
+    char code[ATYHA_CODE_LEN + 1];
+    char pubkey[65];
+    int64_t created_at; /* seconds */
+    int64_t seen;
+} ltomb;
+
 struct atyha_lister {
     atyha_bus* bus;
     int min_pow;
@@ -349,6 +359,8 @@ struct atyha_lister {
     int64_t clock; /* the latest time given: time only moves forward */
     int count;
     lentry e[ENTRIES_MAX]; /* sorted by code, byte order */
+    int tcount;
+    ltomb t[TOMBSTONES_MAX]; /* unordered */
 };
 
 atyha_lister* atyha_lister_open(const char* app, atyha_bus_open_fn open_fn, void* user, int min_pow)
@@ -376,6 +388,7 @@ static void remove_at(atyha_lister* l, int i)
     l->count--;
 }
 
+/* the entries whose last room is 75 s old or more go, and the tombstones as old */
 static void expire(atyha_lister* l)
 {
     int i = 0;
@@ -383,6 +396,48 @@ static void expire(atyha_lister* l)
         if (l->clock - l->e[i].seen >= LIFETIME_MS) remove_at(l, i);
         else i++;
     }
+    i = 0;
+    while (i < l->tcount) {
+        if (l->clock - l->t[i].seen >= LIFETIME_MS) l->t[i] = l->t[--l->tcount];
+        else i++;
+    }
+}
+
+static int find_tomb(const atyha_lister* l, const char* code, const char* pubkey)
+{
+    int i;
+    for (i = 0; i < l->tcount; i++)
+        if (!strcmp(l->t[i].code, code) && !strcmp(l->t[i].pubkey, pubkey)) return i;
+    return -1;
+}
+
+/* 11.5 item 4: records a tombstone for a gone; at most 256, the one received
+   first (then the smallest code, then the smallest pubkey) goes */
+static void bury(atyha_lister* l, const char* code, const char* pubkey, int64_t created_at)
+{
+    ltomb* d;
+    int i = find_tomb(l, code, pubkey), low;
+    if (i >= 0) {
+        if (created_at > l->t[i].created_at) l->t[i].created_at = created_at;
+        l->t[i].seen = l->clock;
+        return;
+    }
+    if (l->tcount >= TOMBSTONES_MAX) {
+        low = 0;
+        for (i = 1; i < l->tcount; i++) {
+            const ltomb* a = &l->t[i];
+            const ltomb* w = &l->t[low];
+            int c = strcmp(a->code, w->code);
+            if (a->seen < w->seen || (a->seen == w->seen && (c < 0 || (c == 0 && strcmp(a->pubkey, w->pubkey) < 0))))
+                low = i;
+        }
+        l->t[low] = l->t[--l->tcount];
+    }
+    d = &l->t[l->tcount++];
+    memcpy(d->code, code, sizeof d->code);
+    memcpy(d->pubkey, pubkey, sizeof d->pubkey);
+    d->created_at = created_at;
+    d->seen = l->clock;
 }
 
 /* the clock moves to now (never back), then the expired entries go */
@@ -431,11 +486,16 @@ static void lister_message(atyha_lister* l, const atyha_bus_event* ev)
     if (nj_dir_parse(ev->text, &m)) return;
 
     if (m.type == NJ_DM_GONE) {
+        bury(l, m.code, ev->pubkey, ev->created_at);
         idx = find_code(l, m.code);
         if (idx >= 0 && !strcmp(l->e[idx].pubkey, ev->pubkey)) remove_at(l, idx);
         return;
     }
     if (m.type != NJ_DM_ROOM) return;
+
+    /* the room closed after this was sent: its gone came first (relays replay newest first), or in the same second */
+    idx = find_tomb(l, m.code, ev->pubkey);
+    if (idx >= 0 && ev->created_at <= l->t[idx].created_at) return;
 
     idx = find_code(l, m.code);
     if (idx >= 0) {

@@ -161,7 +161,8 @@ for _, r := range lister.Rooms() { // sorted by code
 
 A listing lasts 75 s without a new announcement (hosts announce every 30 s). A lister keeps one entry per code (the
 first pubkey wins), at most 256 entries and 4 per pubkey, and drops the weakest entry only for one with more
-proof-of-work bits. `Listing.DirBus` and `ListOptions.Bus` take the transport (`DirMemoryHub()` in tests).
+proof-of-work bits. Each `gone` leaves a tombstone for 75 s (at most 256) so that older `room`s of the same code and
+pubkey, replayed by relays newest first, stay out. `Listing.DirBus` and `ListOptions.Bus` take the transport (`DirMemoryHub()` in tests).
 `Listing.Players`, `Password` and `Pow` are pointers: nil means the default (1 player, a password when the host has
 one, 18 bits); an explicit value is checked, never clamped.
 

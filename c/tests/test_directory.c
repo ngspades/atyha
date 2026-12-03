@@ -505,7 +505,7 @@ static void test_scenarios(const nj_value* root)
         run_scenario(sc);
         n++;
     }
-    CHECK(n == 10, "10 scenarios (%d)", n);
+    CHECK(n == 16, "16 scenarios (%d)", n);
 }
 
 /* ---------------------------------------------------------- messages */

@@ -118,7 +118,8 @@ lister.Dispose();                           // closes the subscription
 `Rooms` can be read from any thread (it is a copy). A listing is a hint: the room may be full or gone, and the join
 (section 7) decides. The lister keeps one entry per code (the first key to list it wins; only that key can
 change or remove it), drops an entry 75 s after its last `room`, and keeps at most 256 entries, 4 per key, evicting
-the lowest proof of work only for a higher one. Every directory event is checked (its id, then its BIP-340 signature,
+the lowest proof of work only for a higher one. A `gone` leaves a tombstone for 75 s (at most 256), so an older
+`room` of the same key and code, replayed by a relay after it, stays out. Every directory event is checked (its id, then its BIP-340 signature,
 about 8 ms each here). Proof of work is mined in slices on the loop, never on the thread that draws frames:
 18 bits took 1 to 7 s here (managed SHA-256, three runs).
 
@@ -172,7 +173,7 @@ Tested here (macOS, .NET 11):
 - the directory (section 11): the topic and the messages of `vectors/atyha-v1.json`, the proof of work
   (pow event id, its 16 bits, nonce 16868 from 0, a pow_below event refused at 16 bits), strict parsing of valid
   and invalid messages, the lister's rules (first seen, gone from the same key, 75 s expiry with an injected clock,
-  skew, 4 per key, 256 entries with eviction by pow), the Nostr directory bus against a fake relay (mined and signed
+  skew, 4 per key, 256 entries with eviction by pow, the gone tombstone), the Nostr directory bus against a fake relay (mined and signed
   events, a tampered id, a forged signature, an old event and our own echo refused), and a listed host on the
   in-memory hub (shows up, updates, goes on close);
 - interop over the real public relays with SIPSorcery: C# host with the TS joiner, TS host with the C# joiner,
