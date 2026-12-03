@@ -1,0 +1,11 @@
+; atyha in pure GDScript: the addon (addons/atyha) and its tests (tests/).
+config_version=5
+
+[application]
+
+config/name="atyha (GDScript)"
+config/features=PackedStringArray("4.3")
+
+[audio]
+
+driver/enable_input=false

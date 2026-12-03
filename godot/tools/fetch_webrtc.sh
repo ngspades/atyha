@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
 # Downloads godotengine/webrtc-native (Godot's WebRTCPeerConnection for
-# desktop/mobile, libdatachannel inside) into example/addons/webrtc_native,
+# desktop/mobile, libdatachannel inside) into addons/webrtc_native,
 # pinned to a release and checked against its SHA-256.
 set -eu
 VERSION="1.2.2-stable"
@@ -9,7 +9,7 @@ SHA256="98e9446921740d995bd9ca1be48798dc3c2ceed51e044a25ce18b3cff11f56e5"
 URL="https://github.com/godotengine/webrtc-native/releases/download/$VERSION/godot-extension-webrtc_native.zip"
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
-dest="$here/example"
+dest="$here"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 

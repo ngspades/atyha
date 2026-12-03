@@ -126,18 +126,16 @@ part with com.unity.webrtc.
 = Godot <start:godot>
 
 ```gdscript
-var joiner := AtyhaJoiner.new()
-joiner.need_offer.connect(_on_need_offer)   # make the peer, then joiner.set_offer(sdp)
-joiner.answered.connect(_on_answered)       # set the remote description
-joiner.failed.connect(func(error, reason): print(error, " ", reason))
-joiner.join("my-game", "HK4M-7TRW", "", {})
-
-func _process(_delta):
-    joiner.poll()
+const AtyhaMultiplayer := preload("res://addons/atyha/atyha_multiplayer.gd")
+var net := AtyhaMultiplayer.new()
+add_child(net)
+net.room_opened.connect(func(code): print(code))     # host
+net.join_failed.connect(func(error, reason): print(error, " ", reason))
+net.host_game("my-game", {})                          # or net.join_game("my-game", "HK4M-7TRW")
+# then @rpc and the rest of Godot's multiplayer API, as with ENet
 ```
 
-`addons/atyha/atyha_peers.gd` wraps both sides with Godot's
-`WebRTCPeerConnection`; see #xref("godot")[Godot].
+The addon is pure GDScript (the WebRTC plugin on desktop and mobile, nothing on the web); see #xref("godot")[Godot].
 
 = Try it <start:try>
 
