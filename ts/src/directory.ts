@@ -26,6 +26,7 @@ const LIFETIME_MS = 75_000;
 const SKEW_S = 60;
 const MAX_ENTRIES = 256;
 const MAX_PER_PUBKEY = 4;
+const MAX_TOMBSTONES = 256;
 
 /** spec 11.1: the topic of the directory of an application */
 export function dirTopicOf(app: string): string {
@@ -251,6 +252,14 @@ interface Entry extends RoomEntry {
   pubkey: string;
 }
 
+/** spec 11.5: an accepted `gone`, kept 75 s so that older `room`s of the same key (replayed newest first) stay out */
+interface Tombstone {
+  code: string;
+  pubkey: string;
+  createdAt: number;
+  seen: number;
+}
+
 export interface ListOptions {
   app: string;
   /** bits of proof of work a message needs, 1 to 40; default 16. Anything else throws */
@@ -283,6 +292,8 @@ export function listRooms(options: ListOptions): RoomList {
     return last;
   };
   const entries = new Map<string, Entry>();
+  /** keyed by code + ' ' + pubkey */
+  const tombstones = new Map<string, Tombstone>();
   const bus = (options.bus ?? nostrDirBus({ relays: options.relays, WebSocket: options.WebSocket }))(dirTopicOf(options.app), {
     message: (content, info) => receive(content, info),
     ready: () => {
@@ -303,8 +314,9 @@ export function listRooms(options: ListOptions): RoomList {
 
   const notify = () => options.onChange?.(list());
 
-  /** drops the entries whose last room is 75 s old or more; true when any went */
+  /** drops the entries whose last room is 75 s old or more (and the tombstones as old); true when an entry went */
   function expire(t: number): boolean {
+    for (const [k, d] of tombstones) if (t - d.seen >= LIFETIME_MS) tombstones.delete(k);
     let any = false;
     for (const [code, e] of entries) {
       if (t - e.seen >= LIFETIME_MS) {
@@ -332,6 +344,7 @@ export function listRooms(options: ListOptions): RoomList {
     expire(t);
 
     if (m.t === 'gone') {
+      bury(m.code, info.pubkey, info.createdAt, t);
       const e = entries.get(m.code);
       if (e && e.pubkey === info.pubkey) {
         entries.delete(m.code);
@@ -339,6 +352,10 @@ export function listRooms(options: ListOptions): RoomList {
       }
       return;
     }
+
+    // the room closed after this was sent: its gone came first (a relay replays newest first), or in the same second
+    const dead = tombstones.get(m.code + ' ' + info.pubkey);
+    if (dead && info.createdAt <= dead.createdAt) return;
 
     const cur = entries.get(m.code);
     if (cur) {
@@ -368,6 +385,25 @@ export function listRooms(options: ListOptions): RoomList {
       pubkey: info.pubkey,
     });
     notify();
+  }
+
+  /** records a tombstone for a gone; at most 256, the one received first (then smallest code, pubkey) goes */
+  function bury(code: string, pubkey: string, createdAt: number, t: number) {
+    const key = code + ' ' + pubkey;
+    const old = tombstones.get(key);
+    if (old) {
+      old.createdAt = Math.max(old.createdAt, createdAt);
+      old.seen = t;
+      return;
+    }
+    if (tombstones.size >= MAX_TOMBSTONES) {
+      let low: Tombstone | undefined;
+      for (const d of tombstones.values()) {
+        if (!low || d.seen < low.seen || (d.seen === low.seen && (d.code < low.code || (d.code === low.code && d.pubkey < low.pubkey)))) low = d;
+      }
+      tombstones.delete(low!.code + ' ' + low!.pubkey);
+    }
+    tombstones.set(key, { code, pubkey, createdAt, seen: t });
   }
 
   function list(): RoomEntry[] {

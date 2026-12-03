@@ -296,11 +296,105 @@ for (const password of ['', '123', 'senha com acentuação ✓']) {
       events: [ev(0, 1, 19, msg('room', 'AAAAAAAA')), ev(1, 2, 20, msg('room', 'BBBBBBBB'))],
       checks: [{ at: 1, rooms: [row('BBBBBBBB', 'n', 1, 2, false, 20)] }],
     },
+    {
+      name: 'a gone replayed before its rooms (newest first) leaves a tombstone: older rooms of that key are ignored, other codes and keys are not',
+      min_pow: 16,
+      events: [
+        ev(0, 1, 16, msg('gone', 'AAAAAAAA')),
+        ev(1, 1, 16, msg('room', 'AAAAAAAA', { name: 'ghost' }), -10),
+        ev(2, 1, 16, msg('room', 'AAAAAAAA', { name: 'ghost' }), -40),
+        ev(3, 1, 16, msg('room', 'BBBBBBBB', { name: 'other code' }), -10),
+        ev(4, 2, 16, msg('room', 'AAAAAAAA', { name: 'other key' }), -5),
+      ],
+      checks: [
+        { at: 2, rooms: [] },
+        { at: 4, rooms: [row('AAAAAAAA', 'other key', 1, 2, false, 16), row('BBBBBBBB', 'other code', 1, 2, false, 16)] },
+      ],
+    },
+    {
+      name: 'a gone that removes an entry leaves a tombstone too; a room of the same second is ignored, a later second is accepted',
+      min_pow: 16,
+      events: [
+        ev(0, 1, 16, msg('room', 'AAAAAAAA', { name: 'live' })),
+        ev(500, 1, 16, msg('gone', 'AAAAAAAA')),
+        ev(600, 1, 16, msg('room', 'AAAAAAAA', { name: 'same second' })),
+        ev(700, 1, 16, msg('room', 'AAAAAAAA', { name: 'late replay' }), -30),
+        ev(1000, 1, 16, msg('room', 'AAAAAAAA', { name: 'later' })),
+      ],
+      checks: [
+        { at: 0, rooms: [row('AAAAAAAA', 'live', 1, 2, false, 16)] },
+        { at: 700, rooms: [] },
+        { at: 1000, rooms: [row('AAAAAAAA', 'later', 1, 2, false, 16)] },
+      ],
+    },
+    {
+      name: 'a tombstone lives 75 s from its gone',
+      min_pow: 16,
+      events: [
+        ev(0, 1, 16, msg('gone', 'AAAAAAAA'), 60),
+        ev(74999, 1, 16, msg('room', 'AAAAAAAA', { name: 'too soon' }), -14),
+        ev(75000, 1, 16, msg('room', 'AAAAAAAA', { name: 'after' }), -15),
+      ],
+      checks: [
+        { at: 74999, rooms: [] },
+        { at: 75000, rooms: [row('AAAAAAAA', 'after', 1, 2, false, 16)] },
+      ],
+    },
+    {
+      name: 'a repeated gone keeps the larger created_at and refreshes the tombstone',
+      min_pow: 16,
+      events: [
+        ev(0, 1, 16, msg('gone', 'AAAAAAAA'), 60),
+        ev(1000, 1, 16, msg('gone', 'AAAAAAAA')),
+        ev(2000, 1, 16, msg('room', 'AAAAAAAA', { name: 'older than the first gone' }), 58),
+        ev(75500, 1, 16, msg('room', 'AAAAAAAA', { name: 'still held' }), -15),
+        ev(76000, 1, 16, msg('room', 'AAAAAAAA', { name: 'after' }), -16),
+      ],
+      checks: [
+        { at: 2000, rooms: [] },
+        { at: 75500, rooms: [] },
+        { at: 76000, rooms: [row('AAAAAAAA', 'after', 1, 2, false, 16)] },
+      ],
+    },
+    {
+      name: 'at most 256 tombstones: a new one pushes out the one received first',
+      min_pow: 16,
+      events: [
+        ...Array.from({ length: 256 }, (_, i) => ev(i, 1000 + i, 16, msg('gone', code(255 - i)))),
+        ev(300, 2000, 16, msg('gone', code(256))),
+        ev(301, 1001, 16, msg('room', code(254))),
+        ev(302, 1000, 16, msg('room', code(255))),
+      ],
+      checks: [
+        { at: 301, rooms: [] },
+        { at: 302, rooms: [row(code(255), 'n', 1, 2, false, 16)] },
+      ],
+    },
+    (() => {
+      // every tombstone received at the same time: the smallest code goes first, then the smallest pubkey
+      const byBytes = Array.from({ length: 256 }, (_, i) => code(i)).sort();
+      return {
+        name: 'a tie among tombstones is broken by the smallest code, then the smallest pubkey (byte order)',
+        min_pow: 16,
+        events: [
+          ev(0, 2, 16, msg('gone', byBytes[0])),
+          ev(0, 1, 16, msg('gone', byBytes[0])),
+          ...byBytes.slice(2).map((c, i) => ev(0, 10 + i, 16, msg('gone', c))),
+          ev(10, 500, 16, msg('gone', code(300))),
+          ev(11, 2, 16, msg('room', byBytes[0], { name: 'held' })),
+          ev(12, 1, 16, msg('room', byBytes[0], { name: 'freed' })),
+        ],
+        checks: [
+          { at: 11, rooms: [] },
+          { at: 12, rooms: [row(byBytes[0], 'freed', 1, 2, false, 16)] },
+        ],
+      };
+    })(),
   ];
   out.directory.parse = parse;
   out.directory.listing_valid = listing_valid;
   out.directory.listing_invalid = listing_invalid;
   out.directory.scenarios = scenarios;
-  out.directory.scenario_note = 'events are delivered in order; at = local time in ms from the start; offset = created_at minus local time, in seconds; pow = leading zero bits already verified; a check happens after delivering every event with at <= check.at, with the clock at check.at; rooms lists every field except name when absent, sorted by code';
+  out.directory.scenario_note = 'events are delivered in order; at = local time in ms from the start; offset = created_at minus local time, in seconds; pow = leading zero bits already verified; a check happens after delivering every event with at <= check.at, with the clock at check.at; rooms lists every field except name when absent, sorted by code; created_at = floor(at / 1000) + offset';
 }
 console.log(JSON.stringify(out, null, 2));
