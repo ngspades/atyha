@@ -16,7 +16,7 @@ stays in [`../c`](../c).
 | `addons/atyha/protocol.gd`, `nostr.gd`, `jobs.gd` | codes, CPace, messages; the relay transport; the worker queue |
 | `addons/atyha/crypto/` | SHA-512, ChaCha20-Poly1305, HKDF, ristretto255 (RFC 9496), secp256k1 and BIP-340 |
 | `tests/` | vectors, interop peers, the WebRTC echo and the multiplayer check |
-| `tools/` | `fetch_webrtc.sh` (webrtc-native for the tests), `package.sh` (the addon zip) |
+| `tools/` | `fetch_webrtc.sh` (webrtc-native for the tests), `package.sh` (the addon zip), `asset_branch.sh` (the `godot-asset` branch) |
 
 ## Signalling API
 
@@ -102,8 +102,15 @@ the main thread (short hitches while joining or listing). A join takes 2 to 4 s,
 gathering. Nothing here is constant time: keys are drawn per room or attempt and thrown away, and the password is
 protected by CPace, not by timing.
 
-## Packaging
+## Packaging and the Asset Store
+
+The stores download a repository zip and install what is inside its top folder, so the addon has to sit at
+`addons/atyha/` from the root. The `godot-asset` branch of this repository holds exactly that (`addons/atyha/`,
+`LICENSE`, `README.md`) with a history of its own; point the Asset Store / Asset Library entry at it.
 
 ```sh
-tools/package.sh 0.1.0   # dist/atyha-godot-0.1.0.zip with addons/atyha/
+tools/asset_branch.sh --version 0.1.0 --push   # rebuild godot-asset from HEAD's godot/addons/atyha, tag godot-v0.1.0
+tools/package.sh 0.1.0                         # or a plain zip: dist/atyha-godot-0.1.0.zip
 ```
+
+`asset_branch.sh` takes committed content (`--from <commit>`, default `HEAD`) and leaves the working tree alone.
