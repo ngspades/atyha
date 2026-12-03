@@ -1,0 +1,9 @@
+{
+  "name": "atyha",
+  "description": "Agent skill for adding peer-to-peer multiplayer by room code to a game with Atyha (WebRTC over public Nostr relays, no server): browser engines, Node, Unity, Godot, C and Go.",
+  "author": { "name": "ngspades", "url": "https://github.com/ngspades" },
+  "homepage": "https://ngspades.github.io/atyha/",
+  "repository": "https://github.com/ngspades/atyha",
+  "license": "MIT",
+  "keywords": ["multiplayer", "webrtc", "p2p", "gamedev", "room-code", "skill"]
+}
