@@ -23,9 +23,27 @@ _Atyha_ is Guarani: _aty_, a gathering, and _-ha_, the place: **the meeting plac
 | [`csharp/`](csharp/) | C#, pure managed, and a Unity package |
 | [`godot/`](godot/) | Godot 4: a GDExtension and GDScript helpers |
 | [`docs/`](docs/) | The documentation site (Typst) |
+| [`skills/`](skills/atyha/SKILL.md) | An agent skill: coding agents add Atyha to a game |
 
 Every implementation has been run against the others over the real public relays, with and without a password.
 It was written for [Nexgen Spades](https://github.com/ngspades), whose players host matches on their own machines
 and invite friends by code.
+
+## For AI coding agents
+
+[`skills/atyha`](skills/atyha/SKILL.md) is an agent skill that teaches a coding agent to add Atyha multiplayer to a
+game in any of the supported platforms: which package to use, the lobby flow, what to send (netcode), the pitfalls,
+and a tested drop-in network module for JavaScript games ([`atyha-net.js`](skills/atyha/templates/atyha-net.js)).
+
+Claude Code:
+
+```
+/plugin marketplace add ngspades/atyha
+/plugin install atyha@atyha
+```
+
+Other agents: `npx skills add ngspades/atyha`, or copy `skills/atyha/` into the agent's skills folder (for
+example `.claude/skills/` or `.agents/skills/` of the game's repository). Then ask for multiplayer as usual
+("add online co-op with room codes to this game").
 
 Licence: MIT.

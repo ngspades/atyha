@@ -144,7 +144,7 @@ binary back on the channel it came by; the joiner prints `CONNECTED <host meta>`
 Install by git URL (Package Manager > Add package from git URL), pointing at this folder of the repository:
 
 ```
-https://<your git host>/<repo>.git?path=/atyha/csharp/unity/com.ngspades.atyha
+https://github.com/ngspades/atyha.git?path=/csharp/unity/com.ngspades.atyha
 ```
 
 or add it to `Packages/manifest.json` the same way. For WebRTC add `com.unity.webrtc` 3.x (3.0.0-pre.7 or

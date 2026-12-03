@@ -1,0 +1,12 @@
+{
+  "name": "atyha",
+  "description": "Atyha: join a friend's match by a short room code over WebRTC, with no server of your own.",
+  "owner": { "name": "ngspades", "url": "https://github.com/ngspades" },
+  "plugins": [
+    {
+      "name": "atyha",
+      "source": "./",
+      "description": "Agent skill for adding peer-to-peer multiplayer by room code to a game with Atyha."
+    }
+  ]
+}
