@@ -104,7 +104,16 @@ Every implementation reproduces the same
 run against the others over the real public relays, with and without a
 password. #xref("start")[Getting started] shows the same host and join in each.
 
+In the ngspades organization this is the room layer under the games:
+#link(u-ngnet)[ngnet] carries Atyha's C library (`deps/atyha`) for the game
+server and the desktop client, and the browser client loads the TypeScript
+bundle — so in #link(u-site)[Nexgen Spades] a friend joins a hosted match by
+the code above, with the transport explained in
+#link(u-ngnet-manual)[the ngnet manual] and the server side in
+#link(u-server-manual)[the server manual]. The sources are
+`ts/`, `c/`, `go/`, `csharp/` and `godot/` in #link(repo-url)[this repository].
+
 = Licence <index:licence>
 
-MIT. The protocol is described in full in #xref("protocol")[Protocol]\; anyone
-may implement it.
+MIT. The protocol is described in full in #xref("protocol")[Protocol]
+(#repo("spec/atyha-v1.md") in this repository)\; anyone may implement it.

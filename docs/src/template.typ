@@ -21,6 +21,24 @@
 #let repo-url = "https://github.com/ngspades/atyha"
 #let site-title = "Atyha"
 
+// The organization and its other sites and repositories, in one place.
+#let u-org = "https://github.com/ngspades"
+#let u-site = "https://ngspades.obex.pw/"
+#let u-server-manual = "https://ngspades.github.io/server/"
+#let u-ngnet-manual = "https://ngspades.github.io/ngnet/"
+#let u-protocol = "https://ngspades.github.io/protocol/"
+#let u-ngnet = "https://github.com/ngspades/ngnet"
+
+// A file of this repository, by its path from the root: #repo("spec/atyha-v1.md")
+// shows the path as a link; #repo("ts/")[`ts/`] renames it.
+#let repo(path, ..rest) = {
+  let body = if rest.pos().len() > 0 { rest.pos().first() } else { none }
+  link(
+    repo-url + "/blob/main/" + path,
+    if body == none { raw(path) } else { body },
+  )
+}
+
 // ---- pages ----------------------------------------------------------------
 
 #let pages = (
@@ -209,6 +227,10 @@
       el("a", href: up + "pdf/atyha.pdf", "Download as PDF")
       el("a", href: repo-url, "Source on GitHub")
       el("a", href: repo-url + "/blob/main/vectors/atyha-v1.json", "Test vectors")
+      el("a", href: u-site, "Nexgen Spades, the game")
+      el("a", href: u-ngnet-manual, "The ngnet manual (transport)")
+      el("a", href: u-server-manual, "The server manual")
+      el("a", href: u-protocol, "Protocol documentation")
     })
   })
 }
