@@ -7,6 +7,10 @@ reproduces #link("https://github.com/ngspades/atyha/blob/main/vectors/atyha-v1.j
 
 Licence: MIT. Dependencies: `@noble/curves`, `@noble/hashes`, `@noble/ciphers` (audited, no native code).
 
+Source: #repo("ts/")[`ts/`] in this repository — the library in `ts/src/`, the
+test suite in `ts/test/`, runnable examples in #repo("ts/examples/") (the
+browser page in `ts/examples/web/` loads the built `dist/atyha.global.js`).
+
 ```
 pnpm add atyha
 ```

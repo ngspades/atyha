@@ -3,8 +3,14 @@
 
 The C library of #link("https://github.com/ngspades/atyha/blob/main/spec/atyha-v1.md")[Atyha]: join a host by a short room code
 (`HK4M-7TRW`) over WebRTC, signalled through public Nostr relays, with an optional
-password (CPace). It reproduces `../vectors/atyha-v1.json` byte for byte and
+password (CPace). It reproduces #link(repo-url + "/blob/main/vectors/atyha-v1.json")[`../vectors/atyha-v1.json`] byte for byte and
 interoperates with the TypeScript reference over the real relays.
+
+Source: #repo("c/")[`c/`] in this repository — the public header is
+#repo("c/include/atyha.h"), the implementations are in `c/src/`, the tests in
+`c/tests/`, and runnable programs in #repo("c/examples/"). This is the
+implementation the game server and client link through ngnet's `deps/atyha`
+submodule.
 
 Atyha is signalling only: it carries one complete SDP offer and one complete SDP
 answer. Your program makes the peer connection with its own WebRTC stack

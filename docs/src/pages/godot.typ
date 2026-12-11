@@ -6,7 +6,8 @@ host by a short room code (`HK4M-7TRW`) over WebRTC, signalled through public No
 password (CPace). No native code of its own, so nothing to compile and every export platform works, the web
 included. The peer connections are Godot's `WebRTCPeerConnection`: the
 #link("https://github.com/godotengine/webrtc-native")[webrtc-native] plugin on desktop and mobile, the browser's on
-the web. MIT.
+the web. MIT. Source: #repo("godot/")[`godot/`] in this repository, the addon
+itself in #repo("godot/addons/atyha/").
 
 = Install <godot:install>
 

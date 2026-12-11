@@ -5,7 +5,9 @@ Join a host by a short room code (`HK4M-7TRW`) over WebRTC, signalled through pu
 optional password (CPace). Go implementation of #link("https://github.com/ngspades/atyha/blob/main/spec/atyha-v1.md")[Atyha v1]; it reproduces
 #link("https://github.com/ngspades/atyha/blob/main/vectors/atyha-v1.json")[the test vectors] and interoperates with the TypeScript reference.
 
-Licence: MIT. Go 1.25 or newer.
+Licence: MIT. Go 1.25 or newer. Source: #repo("go/")[`go/`] in this
+repository — the two packages' files at its top level, tests beside them,
+and the echo program in #repo("go/examples/echo/").
 
 ```
 go get github.com/ngspades/atyha/go

@@ -3,7 +3,7 @@
 
 Join a host by a short room code (`HK4M-7TRW`) over WebRTC, with the SDP carried through public Nostr relays
 and an optional password (CPace). This is the C\# implementation of #link("https://github.com/ngspades/atyha/blob/main/spec/atyha-v1.md")[Atyha v1]. It
-reproduces `vectors/atyha-v1.json` byte for byte and works with the TypeScript reference over the real relays.
+reproduces #link(repo-url + "/blob/main/vectors/atyha-v1.json")[`vectors/atyha-v1.json`] byte for byte and works with the TypeScript reference over the real relays. Everything below is in #repo("csharp/")[`csharp/`] in this repository.
 
 #table(
   columns: (auto, 1fr),
