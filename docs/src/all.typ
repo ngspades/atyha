@@ -4,6 +4,7 @@
 #chapter("index", include "pages/index.typ")
 #chapter("eli5", include "pages/eli5.typ")
 #chapter("start", include "pages/start.typ")
+#chapter("agents", include "pages/agents.typ")
 #chapter("protocol", include "pages/protocol.typ")
 #chapter("security", include "pages/security.typ")
 #chapter("typescript", include "pages/typescript.typ")
