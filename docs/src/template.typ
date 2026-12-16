@@ -48,6 +48,8 @@
    desc: "Atyha as a story: a treehouse name, public notice boards, a magic trick with a secret word and notes in locked boxes."),
   (id: "start", nav: "Getting started", chapter: "Getting started", title: "Getting started",
    desc: "Host a room and join it in TypeScript, C, Go, C# / Unity and Godot, with the same few calls."),
+  (id: "agents", nav: "For AI coding agents", chapter: "For AI coding agents", title: "For AI coding agents",
+   desc: "The agent skill in this repository: how to install it (Claude Code marketplace, skills CLI, or a copy into the game), what it teaches per platform, the JavaScript template, and what it warns about."),
   (id: "protocol", nav: "Protocol", chapter: "Protocol", title: "The Atyha protocol, version 1",
    desc: "Room codes, the topic, CPace, keys and sealing, the messages, the exchange and the Nostr transport: what every implementation must do."),
   (id: "security", nav: "Security", chapter: "Security", title: "Security",

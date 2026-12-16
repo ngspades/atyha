@@ -8,7 +8,8 @@ DataChannel profile: `reliable` (ordered, reliable) and `unreliable`
 
 Adding Atyha to a game with a coding agent instead? The agent skill in
 #repo("skills/atyha/SKILL.md") teaches the lobby flow, what to send, and the
-pitfalls, with a tested drop-in module for JavaScript games.
+pitfalls, with a tested drop-in module for JavaScript games — installing it
+and what it contains is #xref("agents")[For AI coding agents].
 
 Pick an *application id* (`app`) of your own, such as `"my-game"`: rooms of
 another application are never seen.
