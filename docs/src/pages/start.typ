@@ -105,6 +105,22 @@ if errors.Is(err, atyha.ErrWrongPassword) { /* ask for it */ }
 peer.Reliable.SendText("hi")
 ```
 
+= Rust <start:rust>
+
+Use the #xref("rust")[Rust crate] with its `rtc` feature on Tokio. In the
+repository, run these in separate terminals, replacing `HK4M-7TRW` with
+the code printed by the first:
+
+```sh
+cd rust
+cargo run --features rtc --example room
+cargo run --features rtc --example room -- HK4M-7TRW
+```
+
+The client sends `ready`, reads `welcome` and disconnects.
+#xref("rust", anchor: "host-and-join")[Copy the complete example] to
+use it from your own Cargo application.
+
 = C\# and Unity <start:csharp>
 
 ```cs
