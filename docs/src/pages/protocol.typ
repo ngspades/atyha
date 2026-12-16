@@ -16,7 +16,7 @@ The key words MUST, SHOULD and MAY are used as in RFC 2119.
 This page is the reference text of #repo("spec/atyha-v1.md") in this
 repository; the #link(repo-url + "/blob/main/vectors/atyha-v1.json")[test
 vectors] beside it are what every implementation reproduces, in TypeScript
-(#repo("ts/")), C (#repo("c/")), Go (#repo("go/")), C\# (#repo("csharp/"))
+(#repo("ts/")), C (#repo("c/")), Go (#repo("go/")), Rust (#repo("rust/")), C\# (#repo("csharp/"))
 and Godot (#repo("godot/")).
 
 = 1. Notation <protocol:1-notation>

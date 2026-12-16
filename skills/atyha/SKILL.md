@@ -1,6 +1,6 @@
 ---
 name: atyha
-description: Add online multiplayer to a game with NO server to host, run or pay for, using Atyha: players join a friend's match by a short room code (HK4M-7TRW) and connect directly over WebRTC (no game server, no signaling server). Use it when someone wants to add multiplayer, online co-op, versus, "play with a friend", invite codes, room codes, a lobby, LAN-less online play or WebRTC data channels to a game, or uses the `atyha` npm package, the Atyha Unity package, the Godot addon, the C library or the Go module. Works for browser games (PixiJS, Phaser, Three.js, Babylon.js, Kaplay, plain canvas), Node, Unity, Godot 4, C/C++ and Go.
+description: Add online multiplayer to a game with NO server to host, run or pay for, using Atyha: players join a friend's match by a short room code (HK4M-7TRW) and connect directly over WebRTC (no game server, no signaling server). Use it when someone wants to add multiplayer, online co-op, versus, "play with a friend", invite codes, room codes, a lobby, LAN-less online play or WebRTC data channels to a game, or uses the `atyha` npm package, the Atyha Unity package, the Godot addon, the C library, the Go module or the Rust crate. Works for browser games (PixiJS, Phaser, Three.js, Babylon.js, Kaplay, plain canvas), Node, Unity, Godot 4, C/C++, Go and native Rust.
 license: MIT
 ---
 
@@ -13,7 +13,7 @@ WebRTC data channels. The developer deploys nothing: no game server, no signalin
 
 - Repository: https://github.com/ngspades/atyha (MIT). Docs: https://ngspades.github.io/atyha/
 - Every implementation speaks the same protocol, so a browser player can join a room hosted by a Unity, Godot,
-  C or Go build, and the other way round.
+  C, Go or Rust build, and the other way round.
 
 ## Is Atyha the right tool?
 
@@ -27,7 +27,7 @@ players, competitive games that need a trusted server against cheating, or match
 ## Step 1: find the platform, read its reference
 
 Look at the project before writing code (package.json, `*.csproj`/`Packages/manifest.json`, `project.godot`,
-`CMakeLists.txt`, `go.mod`), then read the one reference that applies:
+`CMakeLists.txt`, `go.mod`, `Cargo.toml`), then read the one reference that applies:
 
 | The game is in | Read | Package |
 | --- | --- | --- |
@@ -36,6 +36,7 @@ Look at the project before writing code (package.json, `*.csproj`/`Packages/mani
 | Godot 4 | [references/godot.md](references/godot.md) | `godot/addons/atyha` (pure GDScript, web too) + the WebRTC plugin |
 | C or C++ (own engine, SDL, raylib, Emscripten) | [references/c.md](references/c.md) | CMake, `atyha/c` |
 | Go (Ebitengine, servers, bots) | [references/go.md](references/go.md) | `go get github.com/ngspades/atyha/go` |
+| Native Rust (Tokio) | [references/rust.md](references/rust.md) | Cargo Git dependency with `rtc` |
 
 Then read [references/netcode.md](references/netcode.md) to decide **what** to send. Atyha gives you the
 connection; the game still has to choose a sync model.

@@ -11,10 +11,10 @@
 # Python 3. Nothing else.
 
 TYPST   := tools/typst.sh
-PAGES   := index eli5 start agents protocol security typescript c go csharp godot
+PAGES   := index eli5 start agents protocol security typescript c go rust csharp godot
 SITE    := site
 BOOK    := $(SITE)/pdf/atyha.pdf
-HTMLOPT := --features html --format html --input target=html
+HTMLOPT := --root .. --features html --format html --input target=html
 SRC     := $(wildcard src/*.typ src/pages/*.typ)
 
 HTML := $(SITE)/index.html $(foreach p,$(filter-out index,$(PAGES)),$(SITE)/$(p).html $(SITE)/$(p)/index.html)
@@ -24,6 +24,9 @@ PDFS := $(foreach p,$(PAGES),$(SITE)/pdf/$(p).pdf) $(BOOK)
 all: site
 
 site: $(HTML) $(SITE)/404.html $(SITE)/style.css $(SITE)/banner.png $(SITE)/.nojekyll $(PDFS)
+
+# The Rust guide includes the actual Cargo example, not a second copy.
+$(SITE)/rust.html $(SITE)/rust/index.html $(SITE)/pdf/rust.pdf $(BOOK): ../rust/examples/room.rs
 
 # /page.html is compiled for relative links from the site root, /page/index.html
 # for relative links one directory down (GitHub Pages serves either for /page).

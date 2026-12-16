@@ -84,7 +84,7 @@ is opt-in; a password room is listed too and the password still decides who gets
 On public relays nothing can stop spam, so each announcement carries a *proof of work* (NIP-13: the host mines 18
 bits by default, a lister ignores anything under 16), entries expire 75 s after their last announcement, and a
 lister keeps at most 256 entries and 4 per key. Use a long random application id of your own (not `chess` or `my-game`): the directory is shared with
-every program that uses the same id, so an obvious one puts strangers in your lobby. All five implementations
+every program that uses the same id, so an obvious one puts strangers in your lobby. All six implementations
 behave the same way and run the same test vectors. Details: #xref("protocol", anchor: "11-directory")[section 11], and #xref("security", anchor: "directory")[Security].
 
 = Implementations <index:implementations>
@@ -95,14 +95,15 @@ behave the same way and run the same test vectors. Details: #xref("protocol", an
   [TypeScript], [#xref("typescript")[`ts/`]: browsers and Node; the reference], [the browser's `RTCPeerConnection`, or node-datachannel],
   [C], [#xref("c")[`c/`]: native and Emscripten, poll driven, no threads], [any stack; the example uses libdatachannel],
   [Go], [#xref("go")[`go/`]], [pion/webrtc],
+  [Rust], [#xref("rust")[`rust/`]: native Tokio], [webrtc-rs, optional],
   [C\# / Unity], [#xref("csharp")[`csharp/`]: pure managed, a UPM package], [com.unity.webrtc],
   [Godot 4], [#xref("godot")[`godot/`]: pure GDScript, every export platform (web included)], [webrtc-native, or the browser's],
 )
 
 Every implementation reproduces the same
-#link(repo-url + "/blob/main/vectors/atyha-v1.json")[test vectors] and has been
-run against the others over the real public relays, with and without a
-password. #xref("start")[Getting started] shows the same host and join in each.
+#link(repo-url + "/blob/main/vectors/atyha-v1.json")[test vectors] including directory scenarios. The original five
+libraries have been tested over public relays. Rust has been tested with Go on
+loopback in both directions, with and without a password. #xref("start")[Getting started] shows the same host and join in each.
 
 In the ngspades organization this is the room layer under the games:
 #link(u-ngnet)[ngnet] carries Atyha's C library (`deps/atyha`) for the game
@@ -111,7 +112,7 @@ bundle — so in #link(u-site)[Nexgen Spades] a friend joins a hosted match by
 the code above, with the transport explained in
 #link(u-ngnet-manual)[the ngnet manual] and the server side in
 #link(u-server-manual)[the server manual]. The sources are
-`ts/`, `c/`, `go/`, `csharp/` and `godot/` in #link(repo-url)[this repository].
+`ts/`, `c/`, `go/`, `rust/`, `csharp/` and `godot/` in #link(repo-url)[this repository].
 
 = Licence <index:licence>
 

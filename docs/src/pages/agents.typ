@@ -38,7 +38,7 @@ copied into a game whose checkout has no Atyha clone.
 = What it teaches <agents:what-it-teaches>
 
 The skill starts by looking at the project (a `package.json`, a
-`project.godot`, a `go.mod`...) and reading the one reference that applies,
+`project.godot`, a `go.mod`, a `Cargo.toml`...) and reading the one reference that applies,
 then the netcode reference, before writing a line:
 
 #table(
@@ -49,6 +49,7 @@ then the netcode reference, before writing a line:
   [Godot 4], [#repo("skills/atyha/references/godot.md")], [`godot/addons/atyha` + the WebRTC plugin],
   [C or C++ (own engine, SDL, raylib, Emscripten)], [#repo("skills/atyha/references/c.md")], [CMake, `atyha/c`],
   [Go], [#repo("skills/atyha/references/go.md")], [`go get github.com/ngspades/atyha/go`],
+  [Rust], [#repo("skills/atyha/references/rust.md")], [Cargo Git dependency with `rtc`],
   [any platform: choosing what to send], [#repo("skills/atyha/references/netcode.md")], [—],
 )
 
@@ -80,7 +81,7 @@ module (host and join, relaying through the host, a player roster,
 messages to everyone or to one player, leave detection) to copy into the
 game rather than rewrite. Each platform's page here is the same material
 written for a human reader: #xref("typescript")[TypeScript],
-#xref("c")[C], #xref("go")[Go], #xref("csharp")[C\# / Unity] and
+#xref("c")[C], #xref("go")[Go], #xref("rust")[Rust], #xref("csharp")[C\# / Unity] and
 #xref("godot")[Godot]; #xref("start")[Getting started] shows the same host
 and join in each.
 

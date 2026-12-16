@@ -10,5 +10,6 @@
 #chapter("typescript", include "pages/typescript.typ")
 #chapter("c", include "pages/c.typ")
 #chapter("go", include "pages/go.typ")
+#chapter("rust", include "pages/rust.typ")
 #chapter("csharp", include "pages/csharp.typ")
 #chapter("godot", include "pages/godot.typ")
