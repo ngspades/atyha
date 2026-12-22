@@ -45,6 +45,8 @@ Optional: list the room so people can see it without a code (the other languages
 ```ts
 const host = hostPeers({ app: 'my-game', listed: { name: 'Sala do Gustavo', max: 4 }, onPeer: /* ... */ });
 host.setListing({ players: 2 });                      // keep the list in step with the room
+host.unlist();                                        // full: off the list, the room stays open
+host.list();                                          // a player left: listed again
 
 const list = listRooms({ app: 'my-game', onChange: (rooms) => show(rooms) });
 list.rooms();   // [{ code, name, players, max, password, pow, seen }]

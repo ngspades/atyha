@@ -114,7 +114,7 @@ proof of work (NIP-13): hosts mine 18 bits by default, listers accept 16 or more
 background so it never blocks a call.
 
 Host (listing is optional; `Max` is required, the other fields default; `SetListing` changes name, players and
-max once listed, and closing the host sends `gone`):
+max, and closing the host sends `gone`):
 
 ```go
 one, two := 1, 2
@@ -126,7 +126,19 @@ host, err := atyha.NewHost(atyha.HostOptions{
 })
 // when the room fills up or someone leaves:
 host.SetListing(atyha.Listing{Name: "Sala do Gustavo", Max: 4, Players: &two})
+// full, or the match starts: off the list, still open to whoever has the code
+host.Unlist()
+// and back on it, with the same values:
+host.List(nil)
 ```
+
+`Unlist` sends `gone` and stops announcing; it does nothing on a room that is not listed. `List(nil)` lists again
+what was listed before, with what `SetListing` changed meanwhile (while unlisted it publishes nothing).
+`List(&atyha.Listing{...})` starts a listing with new values, `Password` and `Pow` included, also on a host opened
+without `Listed`. `List` with values on a listed room is `ErrListed` (`List(nil)` does nothing there); `List(nil)` on a host
+that never had a listing is `ErrNoListing` (`SetListing` starts the first listing there, as before); after `Close`
+both are `ErrHostClosed`. `Listed()`
+tells whether the room is listed, or will be once it opens.
 
 Lister:
 

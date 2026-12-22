@@ -49,9 +49,9 @@ type HostOptions struct {
 	Bus BusFactory
 	// Log receives diagnostic lines; may be nil.
 	Log func(line string)
-	// Listed lists the room in the directory (spec section 11) while it is
-	// open; nil keeps it unlisted. SetListing changes it later. Once listed
-	// the room cannot be unlisted: closing the host sends gone.
+	// Listed lists the room in the directory (spec section 11) once it is
+	// open; nil keeps it unlisted. List, Unlist and SetListing change that
+	// later.
 	Listed *Listing
 
 	dirClock  func() time.Time     // tests inject one; time.Now when nil
@@ -122,7 +122,7 @@ func NewHost(opts HostOptions) (*Host, error) {
 	h := &Host{code: code, opts: opts, id: B64u(id), ctx: ctx, cancel: cancel, opened: make(chan struct{}), attempts: map[string]*attempt{}}
 	h.dir = newHostDirectory(h, opts)
 	if opts.Listed != nil {
-		if err := h.dir.apply(*opts.Listed); err != nil {
+		if err := h.dir.list(opts.Listed); err != nil {
 			cancel()
 			return nil, err
 		}
@@ -149,14 +149,30 @@ func NewHost(opts HostOptions) (*Host, error) {
 	return h, nil
 }
 
-// SetListing gives the room's listing. Before the room is listed it gives
-// every field of Listing; afterwards only Name, Players and Max change (Max
-// is required), and the room is announced at once when they differ. Before
-// the room is open it only stores the listing. A bad value is an error and
-// changes nothing.
-func (h *Host) SetListing(l Listing) error {
-	return h.dir.apply(l)
-}
+// List lists the room in the directory (spec section 11.4): now when it is
+// open, else when it opens. With nil it lists again what was listed before
+// Unlist, with the changes SetListing made since (ErrNoListing when there
+// never was a listing); on a room that is listed, nil does nothing and a
+// listing is ErrListed. Each listing is a new directory subscription with a
+// new key, announced once the gone of the one before was sent (List does not
+// wait for that). An error, a bad value included, changes nothing.
+func (h *Host) List(l *Listing) error { return h.dir.list(l) }
+
+// Unlist stops listing the room and keeps it open: it sends gone (best
+// effort) and ends the directory subscription. Joining by code still works.
+// Nothing happens when the room is not listed.
+func (h *Host) Unlist() { h.dir.unlist() }
+
+// Listed reports whether the room is listed now (or will be, once it opens).
+func (h *Host) Listed() bool { return h.dir.isListed() }
+
+// SetListing changes the listing's Name, Players and Max (Max is required,
+// nil Players means 1); Password and Pow stay as they were when the listing
+// started (they are only checked). The room is announced at once when they
+// differ; after Unlist, or before the room is open, the change is only kept.
+// On a host that never had a listing it starts the first one, with every
+// field of l. A bad value is an error and changes nothing.
+func (h *Host) SetListing(l Listing) error { return h.dir.change(l) }
 
 // Code is the room's canonical code (DisplayCode formats it).
 func (h *Host) Code() string { return h.code }
@@ -171,7 +187,7 @@ func (h *Host) IsOpen() bool {
 // Opened is closed once the room is reachable.
 func (h *Host) Opened() <-chan struct{} { return h.opened }
 
-// Close ends the room, and its listing (gone) if it had one.
+// Close ends the room, and its listing (gone) if it is listed.
 func (h *Host) Close() {
 	h.cancel()
 	h.mu.Lock()

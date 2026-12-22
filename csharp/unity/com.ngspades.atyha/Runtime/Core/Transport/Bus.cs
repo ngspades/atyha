@@ -42,6 +42,20 @@ namespace Atyha.Transport
         void Close();
     }
 
+    /// <summary>
+    /// What a directory bus implements as well when it can tell that its last events went out. A host that lists
+    /// again right after Unlist waits for it, so that the gone goes before the new room (spec 11.4). With a bus
+    /// that does not implement it, the new listing starts right after Close.
+    /// </summary>
+    public interface IDirBusFlush : IDirBus
+    {
+        /// <summary>
+        /// Close, then closed runs on the loop, once: when the events published before it were handed to the relays,
+        /// or given up. The first call to either Close counts; a later one runs closed too.
+        /// </summary>
+        void Close(Action closed);
+    }
+
     /// <summary>What a directory bus hears: the content text, and the event it came in.</summary>
     public sealed class EventInfo
     {
@@ -104,7 +118,7 @@ namespace Atyha.Transport
             }
         }
 
-        sealed class DirMember : IDirBus
+        sealed class DirMember : IDirBusFlush
         {
             public MemoryHub Hub;
             public string Topic;
@@ -112,6 +126,8 @@ namespace Atyha.Transport
             public AtyhaLoop Loop;
             public readonly byte[] Sk = Schnorr.NewSecretKey();
             public readonly string Pubkey;
+            readonly List<Action> waiting = new List<Action>(); // told when the last events went out
+            int pending;
             volatile bool closed;
 
             public DirMember() { Pubkey = Bytes.ToHex(Schnorr.PublicKey(Sk)); }
@@ -128,10 +144,13 @@ namespace Atyha.Transport
                         Deliver(Pow.EventId(Pubkey, createdAt, Protocol.Kind, tags, content), createdAt, content);
                         return;
                     }
+                    pending++;
                     var miner = new PowMiner(Pubkey, createdAt, Topic, content, powTarget);
                     PowMiner.Run(Loop, miner, () =>
                     {
                         Deliver(miner.Id, createdAt, content);
+                        pending--;
+                        if (pending == 0) Flushed();
                     });
                 });
             }
@@ -154,13 +173,24 @@ namespace Atyha.Transport
                 }
             }
 
-            public void Close()
+            void Flushed()
+            {
+                var run = new List<Action>(waiting);
+                waiting.Clear();
+                foreach (var a in run) a();
+            }
+
+            public void Close() { Close(null); }
+
+            public void Close(Action done)
             {
                 // on the loop, after the publishes already posted (the way the Nostr bus orders them)
                 Loop.Post(() =>
                 {
                     closed = true;
                     lock (Hub.dirMembers) Hub.dirMembers.Remove(this);
+                    if (done != null) waiting.Add(done);
+                    if (pending == 0) Flushed();
                 });
             }
         }

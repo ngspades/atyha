@@ -53,5 +53,8 @@ peer.Unreliable.Send([]byte{1, 2, 3})
 - Cancelling `ctx` gives `cancelled`. `ICE` on the host options adds STUN/TURN and is forwarded to joiners.
 - macOS: an unsigned, freshly built binary gets no incoming UDP while the application firewall is on, so two such
   binaries on one Mac may not connect over the LAN address. Allow or sign the binary, or test against the browser.
-- Directory: `HostOptions.Listed = &atyha.Listing{Name: "Ana", Max: 4}`, `host.SetListing(...)`,
+- Directory: `HostOptions.Listed = &atyha.Listing{Name: "Ana", Max: 4}`, `host.SetListing(...)` (name, players, max;
+  on a host never listed it starts the first listing),
+  `host.Unlist()` (off the list, the room stays open), `host.List(nil)` (back on it with the same values) or
+  `host.List(&atyha.Listing{...})` (new values, also on a host never listed), `host.Listed()`;
   `atyha.ListRooms(ctx, atyha.ListOptions{App: appID, OnChange: redraw})` then `lister.Rooms()`.

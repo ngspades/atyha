@@ -331,9 +331,29 @@ void atyha_lister_close(atyha_lister* l);
    points with no control character. max: 1..255 (required). n: 0..max.
    pw: nonzero when the room has a password, and pow: the proof of work in
    bits, 1..40 (18 is the usual), are those of the first call; later calls
-   ignore them (they are still range checked). Returns 0 when set, and -1
-   when a value is out of range or invalid: nothing changes then. */
+   ignore them (they are still range checked). After atyha_host_unlist the
+   change is kept for atyha_host_relist and nothing is published. Returns 0
+   when set, and -1 when a value is out of range or invalid: nothing changes
+   then. */
 int atyha_host_set_listing(atyha_host* h, const char* name, int n, int max, int pw, int pow);
+/* Stops listing the room and keeps it open: joining by code still works.
+   Never blocks: its gone (best effort) is mined and sent by the next polls of
+   the host, then the directory subscription closes. Nothing happens when the
+   room is not listed. */
+void atyha_host_unlist(atyha_host* h);
+/* Lists a room that is not listed, whether it was before or never was, with
+   the values of atyha_host_set_listing (pw and pow are set again). Each
+   listing is a new directory subscription with a new key. Returns 0 when
+   listed, and -1 when a value is out of range or invalid, or when the room is
+   listed already (use atyha_host_set_listing, or unlist first): nothing
+   changes then. */
+int atyha_host_list(atyha_host* h, const char* name, int n, int max, int pw, int pow);
+/* atyha_host_list with the values of the last listing, changes made since by
+   atyha_host_set_listing included. 0 when listed (or listed already, where
+   nothing happens); -1 when the host never had a listing. */
+int atyha_host_relist(atyha_host* h);
+/* 1 when the room is listed now, or will be once it opens */
+int atyha_host_is_listed(const atyha_host* h);
 
 /* the leading zero bits of a directory event id (64 hex characters); -1
    when id_hex is not 64 hex characters */

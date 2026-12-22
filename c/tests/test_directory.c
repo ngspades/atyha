@@ -792,6 +792,8 @@ static void test_lister(void)
 typedef struct observer {
     int rooms, gones, ls_seen, bad_pow;
     char last_code[9];
+    char last_key[65]; /* the author of the last room */
+    int rooms_at_gone; /* the rooms heard before the last gone */
     int64_t last_room_at;
     int64_t room_at[32];
     int room_n;
@@ -811,10 +813,12 @@ static void observe(atyha_bus* b, observer* o, int64_t now)
         if (m.type == NJ_DM_ROOM) {
             o->rooms++;
             strcpy(o->last_code, m.code);
+            snprintf(o->last_key, sizeof o->last_key, "%s", ev.pubkey ? ev.pubkey : "");
             o->last_room_at = now;
             if (o->room_n < 32) o->room_at[o->room_n++] = now;
         } else if (m.type == NJ_DM_GONE) {
             o->gones++;
+            o->rooms_at_gone = o->rooms;
         } else if (m.type == NJ_DM_LS) {
             o->ls_seen++;
         }
@@ -1011,6 +1015,218 @@ static void test_ls_delay_gap(void)
     atyha_host_destroy(h);
     obs->destroy(obs);
     atyha_memory_hub_destroy(hub);
+}
+
+/* ------------------------------- unlist and list an open room (11.4) */
+
+typedef struct stage {
+    atyha_memory_hub* hub;
+    atyha_host* h;
+    atyha_lister* l; /* NULL: the test runs its clock far from the wall clock */
+    atyha_bus* obs;
+    observer o;
+    int64_t now;
+} stage;
+
+static int stage_open(stage* s, int listed, int lister)
+{
+    char dt[65];
+    memset(s, 0, sizeof *s);
+    s->hub = atyha_memory_hub_create();
+    if (!s->hub) return 0;
+    atyha_dir_topic("ngspades", dt);
+    s->obs = atyha_memory_bus_open(s->hub, dt);
+    if (lister) s->l = atyha_lister_open("ngspades", atyha_memory_bus_open, s->hub, 8);
+    s->h = make_listed_host(s->hub, listed);
+    s->now = (int64_t)time(NULL) * 1000;
+    CHECK(s->obs && s->h && (s->l || !lister), "the stage opens");
+    return s->obs && s->h && (s->l || !lister);
+}
+
+static void stage_run(stage* s, int polls, int step_ms)
+{
+    int i;
+    for (i = 0; i < polls; i++, s->now += step_ms) {
+        atyha_event ev;
+        while (s->h && atyha_host_poll(s->h, s->now, &ev)) {}
+        if (s->l) atyha_lister_poll(s->l, s->now);
+        observe(s->obs, &s->o, s->now);
+    }
+}
+
+static void stage_close(stage* s)
+{
+    if (s->h) atyha_host_destroy(s->h);
+    if (s->l) atyha_lister_close(s->l);
+    if (s->obs) s->obs->destroy(s->obs);
+    atyha_memory_hub_destroy(s->hub);
+}
+
+/* a joiner with the room's code gets the host's pake */
+static int joins_by_code(stage* s)
+{
+    atyha_join_config jc;
+    atyha_joiner* j;
+    int i, ok = 0;
+    memset(&jc, 0, sizeof jc);
+    jc.app = "ngspades";
+    jc.code = atyha_host_code(s->h);
+    jc.transport.bus_open = atyha_memory_bus_open;
+    jc.transport.bus_user = s->hub;
+    j = atyha_joiner_create(&jc);
+    if (!j) return 0;
+    for (i = 0; i < 20 && !ok; i++) {
+        atyha_event ev;
+        stage_run(s, 1, 20);
+        while (atyha_joiner_poll(j, s->now, &ev))
+            if (ev.type == ATYHA_EV_NEED_OFFER) ok = 1;
+    }
+    atyha_joiner_destroy(j);
+    return ok;
+}
+
+static void test_unlist(void)
+{
+    stage s;
+    atyha_room_entry e;
+    char key[65];
+    int rooms;
+    if (!stage_open(&s, 1, 1)) return;
+    CHECK(atyha_host_is_listed(s.h), "listed before the room opens");
+    CHECK(atyha_host_relist(s.h) == 0, "relist of a listed room does nothing");
+    stage_run(&s, 20, 20);
+    CHECK(atyha_lister_count(s.l, s.now) == 1, "the room is listed");
+    strcpy(key, s.o.last_key);
+
+    atyha_host_unlist(s.h);
+    CHECK(!atyha_host_is_listed(s.h), "not listed after unlist");
+    stage_run(&s, 20, 20);
+    CHECK(s.o.gones == 1, "unlist publishes one gone (%d)", s.o.gones);
+    CHECK(atyha_lister_count(s.l, s.now) == 0, "the room leaves the list");
+    CHECK(atyha_host_is_open(s.h), "the room itself stays open");
+    CHECK(joins_by_code(&s), "joining by code still works");
+    atyha_host_unlist(s.h);
+    stage_run(&s, 20, 20);
+    CHECK(s.o.gones == 1, "unlist of a room that is not listed does nothing");
+
+    /* not listed: a change is checked and kept, nothing is published; pw and pow stay */
+    rooms = s.o.rooms;
+    CHECK(atyha_host_set_listing(s.h, "Sala", 2, 2, 1, 8) == 0, "a change while not listed is accepted");
+    CHECK(atyha_host_set_listing(s.h, "Sala", 3, 2, 0, 8) == -1, "a bad change while not listed is refused");
+    stage_run(&s, 20, 20);
+    CHECK(!atyha_host_is_listed(s.h) && s.o.rooms == rooms, "set_listing while not listed publishes nothing");
+
+    CHECK(atyha_host_relist(s.h) == 0 && atyha_host_is_listed(s.h), "relist");
+    stage_run(&s, 20, 20);
+    CHECK(atyha_lister_count(s.l, s.now) == 1 && atyha_lister_get(s.l, s.now, 0, &e) && e.n == 2 && e.pw == 0 &&
+              !strcmp(e.name, "Sala"),
+          "listed again with the change made meanwhile");
+    CHECK(strcmp(key, s.o.last_key), "the new listing has a new key");
+    CHECK(atyha_host_list(s.h, "x", 1, 4, 0, 8) == -1, "list with values is refused while listed");
+
+    /* with no poll between: the room follows the gone, in the same second */
+    strcpy(key, s.o.last_key);
+    rooms = s.o.rooms;
+    atyha_host_unlist(s.h);
+    CHECK(atyha_host_relist(s.h) == 0, "relist at once");
+    stage_run(&s, 20, 20);
+    CHECK(s.o.gones == 2 && strcmp(key, s.o.last_key), "a gone, and a room of a new key");
+    CHECK(s.o.rooms_at_gone == rooms && s.o.rooms == rooms + 1, "the gone comes before the room");
+    CHECK(atyha_lister_count(s.l, s.now) == 1, "the relisted room is not hidden by the tombstone");
+
+    /* an unlist cancels a relist that waits for the gone */
+    rooms = s.o.rooms;
+    atyha_host_unlist(s.h);
+    CHECK(atyha_host_relist(s.h) == 0, "relist at once, again");
+    atyha_host_unlist(s.h);
+    stage_run(&s, 20, 20);
+    CHECK(s.o.gones == 3 && s.o.rooms == rooms, "one gone and no room");
+    CHECK(atyha_host_relist(s.h) == 0, "and back");
+    stage_run(&s, 20, 20);
+
+    /* the host closes with the gone of an unlist still to be sent */
+    atyha_host_unlist(s.h);
+    atyha_host_destroy(s.h);
+    s.h = NULL;
+    stage_run(&s, 1, 20);
+    CHECK(s.o.gones == 4 && atyha_lister_count(s.l, s.now) == 0, "destroy sends the gone of an unlist");
+    stage_close(&s);
+}
+
+static void test_list_later(void)
+{
+    stage s;
+    atyha_room_entry e;
+    char longname[34];
+    if (!stage_open(&s, 0, 1)) return;
+    memset(longname, 'a', 33);
+    longname[33] = 0;
+    CHECK(!atyha_host_is_listed(s.h), "never listed");
+    CHECK(atyha_host_relist(s.h) == -1, "nothing to list again");
+    CHECK(atyha_host_list(s.h, "x", 0, 0, 0, 8) == -1, "max 0 is refused");
+    CHECK(atyha_host_list(s.h, "x", 3, 2, 0, 8) == -1, "players above max is refused");
+    CHECK(atyha_host_list(s.h, "x", 1, 2, 0, 0) == -1, "pow 0 is refused");
+    CHECK(atyha_host_list(s.h, "x", 1, 2, 0, 41) == -1, "pow 41 is refused");
+    CHECK(atyha_host_list(s.h, longname, 1, 2, 0, 8) == -1, "a name of 33 is refused");
+    CHECK(!atyha_host_is_listed(s.h) && atyha_host_relist(s.h) == -1, "a refused listing leaves nothing");
+    atyha_host_unlist(s.h);
+    stage_run(&s, 20, 20);
+    CHECK(s.o.rooms == 0 && s.o.gones == 0, "nothing was published");
+
+    CHECK(atyha_host_list(s.h, "Depois", 1, 4, 1, 8) == 0 && atyha_host_is_listed(s.h), "listed later");
+    stage_run(&s, 20, 20);
+    CHECK(atyha_lister_count(s.l, s.now) == 1 && atyha_lister_get(s.l, s.now, 0, &e) && !strcmp(e.name, "Depois") &&
+              e.pw == 1 && e.max == 4,
+          "the open room is listed");
+
+    /* a new listing may set pw and pow again; a refused one keeps the last values */
+    atyha_host_unlist(s.h);
+    CHECK(atyha_host_list(s.h, "ruim", 1, 256, 0, 8) == -1 && !atyha_host_is_listed(s.h), "max 256 is refused");
+    CHECK(atyha_host_list(s.h, "Outra", 1, 2, 0, 9) == 0, "list with other values");
+    stage_run(&s, 20, 20);
+    CHECK(atyha_lister_count(s.l, s.now) == 1 && atyha_lister_get(s.l, s.now, 0, &e) && !strcmp(e.name, "Outra") &&
+              e.pw == 0 && e.pow >= 9,
+          "listed with the new password flag and proof of work");
+    CHECK(atyha_host_relist(NULL) == -1 && atyha_host_list(NULL, "", 0, 1, 0, 8) == -1 && !atyha_host_is_listed(NULL),
+          "no host");
+    atyha_host_unlist(NULL);
+    stage_close(&s);
+}
+
+/* a room that is not listed neither announces every 30 s nor answers an ls */
+static void test_unlisted_is_silent(void)
+{
+    stage s;
+    int rooms;
+    if (!stage_open(&s, 1, 0)) return;
+    stage_run(&s, 20, 20);
+    atyha_host_unlist(s.h);
+    stage_run(&s, 20, 20);
+    rooms = s.o.rooms;
+    stage_run(&s, 200, 100);
+    s.obs->publish(s.obs, "{\"v\":1,\"t\":\"ls\"}", s.now);
+    stage_run(&s, 700, 100);
+    CHECK(rooms >= 1 && s.o.rooms == rooms, "silent for 90 s after unlist (%d rooms, then %d)", rooms, s.o.rooms);
+    stage_close(&s);
+}
+
+/* a gone whose proof of work takes too long: unlist does not wait, the next listing does, for at most 30 s */
+static void test_unlist_slow_pow(void)
+{
+    stage s;
+    int64_t t0;
+    if (!stage_open(&s, 0, 0)) return;
+    CHECK(atyha_host_list(s.h, "lenta", 1, 2, 0, 40) == 0, "40 bits");
+    stage_run(&s, 2, 20);
+    t0 = atyha_now_ms();
+    atyha_host_unlist(s.h);
+    CHECK(atyha_now_ms() - t0 < 1000, "unlist does not wait for the proof of work");
+    CHECK(atyha_host_list(s.h, "rapida", 1, 2, 0, 8) == 0, "listed again");
+    stage_run(&s, 29, 1000);
+    CHECK(s.o.rooms == 0, "the next room waits for the gone");
+    stage_run(&s, 5, 1000);
+    CHECK(s.o.rooms == 1, "then goes without it (%d)", s.o.rooms);
+    stage_close(&s);
 }
 
 /* ------------------------------------- the Nostr bus, a fake relay */
@@ -1336,6 +1552,10 @@ int main(int argc, char** argv)
     test_end_to_end();
     test_ls_rule();
     test_ls_delay_gap();
+    test_unlist();
+    test_list_later();
+    test_unlisted_is_silent();
+    test_unlist_slow_pow();
     test_nostr_pow();
     nj_free(root);
     free(text);

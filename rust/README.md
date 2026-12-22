@@ -96,10 +96,25 @@ a no-password room as open.
 ## Optional discovery
 
 Listing a room **publishes its code**, even with a password. Use
-`config.listed = Some(atyha::Listing::new(4))` before opening or
-`server.room.set_listing(listing)?` to start or update a listing.
-Only `name`, `players` and `max` can change after the first listing. Defaults:
-one player, password flag inferred from the room, 18 proof-of-work bits.
+`config.listed = Some(atyha::Listing::new(4))` before opening, or list the
+open room later. Defaults: one player, password flag inferred from the room,
+18 proof-of-work bits.
+
+- `server.room.list(Some(listing))?` lists a room that is not listed.
+- `server.room.set_listing(listing)?` updates `name`, `players` and `max`;
+  the password flag and proof of work stay. On a room that never had a listing
+  it starts one. After `unlist()`, the change is kept and not published.
+- `server.room.unlist()` takes the room off the directory and keeps it open:
+  joining by code still works. `server.room.list(None)?` lists it again with
+  the last values, after the end of the earlier listing was sent;
+  `list(Some(listing))` replaces them all. `list(None)` fails if the room never
+  had a listing.
+- `server.room.is_listed()` tells whether the room is listed. Listing a listed
+  room fails with `Some` (use `set_listing`) and does nothing with `None`.
+
+Values out of range are errors, and nothing changes. A listing also ends when
+the room closes.
+
 Keep a `Directory::open(&config, 16).await?` handle and read `rooms()` for
 sorted snapshots. An entry expires after 75 seconds. A listing is a hint;
 admission is decided by the normal authenticated exchange.

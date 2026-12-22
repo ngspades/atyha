@@ -69,6 +69,7 @@ A room is listed only when its host asks for it (#xref("protocol", anchor: "11-d
 publishes the code, the name, the player count and whether there is a password, to everyone who reads the
 application's directory: a listed room is open to anyone who can pass its password check, and a room without a
 password to anyone. The directory is not a place for rooms that should stay private.
+Unlisting a room does not make its code secret again: whoever saw it can still join while the room is open.
 
 *Use a random application id.* The directory of an application is read and written by every program that uses the same
 `app` string, so an id like `chess` or `my-game` shares your lobby with strangers and their spam. Generate a long random

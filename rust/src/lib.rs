@@ -196,7 +196,8 @@ pub struct Config {
     pub relays: Vec<String>,
     /// New hellos per rolling minute. Host only.
     pub hello_budget: usize,
-    /// Opt in to public discovery. Host only.
+    /// Opt in to public discovery from the start. Host only. An open room
+    /// can also be listed and unlisted later: [`Host::list`], [`Host::unlist`].
     pub listed: Option<Listing>,
     /// Cancel in-flight signalling. Cloned configurations share this token.
     pub cancel: CancellationToken,

@@ -52,8 +52,11 @@ j.join(APP_ID, "hk4m 7trw", password, {"player": "p1"})            # timeout_ms:
 ## Directory
 
 ```gdscript
-# host: after opened (and again when the players change); password and pow are fixed by the first call
-host.set_listing("Ana's room", 1, 4, false)    # name, players, max, password, pow = 18 -> Error
+# host: any time after open(); max is required, the rest has defaults ("", 1, whether the room has a password, 18)
+host.list({"name": "Ana's room", "max": 4})    # also: players, password, pow -> Error
+host.set_listing("Ana's room", 2, 4, false)    # when the players change: name, players, max, password -> Error
+host.unlist()                                  # off the list, the room stays open: joining by code still works
+host.list()                                    # listed again, with the last values; host.is_listed()
 # lister
 var lister := Lister.new()
 lister.changed.connect(func(): print(lister.rooms()))   # [{code, name, players, max, password, pow, seen_ms}]
@@ -61,15 +64,23 @@ lister.open(APP_ID)                            # min_pow = 16
 # every frame: lister.poll();  lister.close()
 ```
 
-`set_listing` returns `ERR_INVALID_PARAMETER` out of range and `ERR_UNCONFIGURED` before the room is open. The host
-announces every 30 s, answers `ls`, and sends `gone` after `close()` (mined and sent in the background). Listings are
+`list` returns `ERR_INVALID_PARAMETER` out of range (nothing changes), `ERR_ALREADY_EXISTS` for new values while
+listed (use `set_listing`, or `unlist` first), `ERR_DOES_NOT_EXIST` for no values and no earlier listing, and
+`ERR_UNCONFIGURED` before `open()` or after `close()`. Each listing is a new directory subscription with a new key and
+may set `password` and `pow` again; its first announcement waits for the `gone` of the one before. `set_listing`
+changes name, players and max; while the room is unlisted the change is kept for the next `list()` and nothing is
+sent. On a room that never had a listing it makes the first one, and returns `ERR_UNCONFIGURED` before `opened`.
+The host announces every 30 s, answers `ls`, and sends `gone` after `unlist()` or `close()` (mined and sent in the
+background). Listings are
 mined (18 bits, about 0.5 s on a worker) and every directory event received is checked: its id, its proof of work
-and its BIP-340 signature. `atyha_multiplayer.gd` takes `listed: {name, max}` and keeps the player count right.
+and its BIP-340 signature. `atyha_multiplayer.gd` takes `listed: {name, max}`,
+has the same `list({name, max})`, `unlist()` and `is_listed()`, and keeps the player count right.
 
 ## Tests
 
 ```sh
-tests/run.sh          # offline: vectors/atyha-v1.json (exchange and directory), RFC 8439, RFC 9496 A.1, BIP-340
+tests/run.sh          # offline: vectors/atyha-v1.json (exchange and directory), RFC 8439, RFC 9496 A.1, BIP-340,
+                      # listing and unlisting a room (over a relay on 127.0.0.1)
 tools/fetch_webrtc.sh # once, for the WebRTC tests below
 ```
 
@@ -85,6 +96,8 @@ Checked on 2026-12-03 (macOS arm64, Godot 4.7.2, real public relays):
 | RPCs over `atyha_multiplayer.gd`: host and two joiners, joiner to joiner, unreliable RPCs, room full, other protocol, a joiner leaving, the host closing | pass |
 | directory: a Godot host listed, seen by a TS lister (and the reverse): listed, players updated, `gone` removes it; a listed `atyha_multiplayer.gd` room counted 1, 2, 3, 2, gone | pass |
 | a **web export** (no threads) joining a TS host, echo over the browser's WebRTC | pass |
+
+Checked on 2026-12-22 (macOS arm64, Godot 4.8): the offline tests, `tests/test_listing.gd` (unlist and list) included.
 
 Not tried: other desktop and mobile platforms (the same GDScript; webrtc-native has to load there) and NAT across
 networks.
