@@ -369,7 +369,7 @@ test('the listing is checked when it is made', () => {
   assert.throws(() => new Host({ app: APP, bus: memoryHub(), listed: { max: 2, pow: 41, dirBus: dir }, onOffer }), /proof of work/);
   assert.throws(() => new Host({ app: APP, bus: memoryHub(), listed: { name: 'a\tb', max: 2, dirBus: dir }, onOffer }), /name/);
   const host = new Host({ app: APP, bus: memoryHub(), onOffer });
-  assert.throws(() => host.setListing({ players: 1 }), /not listed/);
+  assert.throws(() => host.setListing({ players: 1 }), /no listing/);
   host.close();
 });
 
@@ -381,4 +381,66 @@ test('setListing refuses a value out of range and leaves the listing as it was',
   assert.throws(() => host.setListing({ name: 'x'.repeat(33) }), /name/);
   host.setListing({ max: 4, players: 3 }); // in range: accepted
   host.close();
+});
+
+test('unlist takes an open room off the directory and list puts it back with a new key (spec 11.4)', async () => {
+  const dir = memoryDirHub();
+  const hub = memoryHub();
+  const host = new Host({ app: APP, bus: hub, listed: { name: 'Sala', max: 2, pow: 8, dirBus: dir }, onOffer: ({ sdp }) => ({ sdp }) });
+  const list = listRooms({ app: APP, minPow: 8, bus: dir });
+  const mine = (): RoomEntry | undefined => list.rooms().find((r) => r.code === host.code);
+
+  await waitFor(() => mine() !== undefined);
+  assert.equal(host.listed, true);
+
+  host.unlist();
+  assert.equal(host.listed, false);
+  await waitFor(() => mine() === undefined, 4_000);
+  assert.equal(host.open, true, 'the room itself stays open');
+  host.unlist(); // not listed: nothing happens
+
+  // while it is not listed a change is kept and nothing is published
+  host.setListing({ players: 2 });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(mine(), undefined);
+
+  // at once, in the same second as the gone: the new key is not hidden by the tombstone
+  host.list();
+  assert.equal(host.listed, true);
+  await waitFor(() => mine() !== undefined, 4_000);
+  assert.equal(mine()!.players, 2, 'the change made while unlisted is listed');
+  assert.equal(mine()!.name, 'Sala');
+  host.list(); // listed, no values: nothing happens
+  assert.throws(() => host.list({ max: 4, dirBus: dir }), /listed already/);
+
+  host.close();
+  await waitFor(() => mine() === undefined, 4_000);
+  assert.throws(() => host.list(), /closed/);
+  list.close();
+});
+
+test('a host that was never listed can be listed later, and list checks its values', async () => {
+  const dir = memoryDirHub();
+  const host = new Host({ app: APP, password: 'pw', bus: memoryHub(), onOffer: ({ sdp }) => ({ sdp }) });
+  const list = listRooms({ app: APP, minPow: 8, bus: dir });
+  const mine = (): RoomEntry | undefined => list.rooms().find((r) => r.code === host.code);
+
+  assert.equal(host.listed, false);
+  assert.throws(() => host.list(), /nothing to list/);
+  assert.throws(() => host.list({ max: 0, dirBus: dir }), /max/);
+  assert.equal(host.listed, false, 'a refused listing lists nothing');
+
+  host.list({ name: 'Depois', max: 4, pow: 8, dirBus: dir });
+  await waitFor(() => mine() !== undefined, 4_000);
+  assert.equal(mine()!.name, 'Depois');
+  assert.equal(mine()!.password, true, 'the default is whether the room has a password');
+
+  // a new listing may set password and pow again
+  host.unlist();
+  await waitFor(() => mine() === undefined, 4_000);
+  host.list({ name: 'Outra', max: 2, password: false, pow: 8, dirBus: dir });
+  await waitFor(() => mine()?.name === 'Outra', 4_000);
+  assert.equal(mine()!.password, false);
+  host.close();
+  list.close();
 });

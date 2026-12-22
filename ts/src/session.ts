@@ -80,6 +80,7 @@ export class Host {
   private options: HostOptions;
   private announcer?: DirAnnouncer;
   private listing?: ListingState;
+  private dirBus?: Listed['dirBus'];
 
   constructor(options: HostOptions) {
     this.options = options;
@@ -88,26 +89,7 @@ export class Host {
     if (!code) throw new Error('atyha: not a room code');
     this.code = code;
     this.password = options.password ?? '';
-    if (options.listed) {
-      const l = options.listed;
-      const listing: ListingState = {
-        name: l.name ?? '',
-        max: l.max,
-        players: l.players ?? 1,
-        password: l.password ?? (this.password !== ''),
-        pow: l.pow ?? HOST_POW,
-      };
-      checkListing(listing);
-      this.listing = listing;
-      this.announcer = new DirAnnouncer({
-        app: options.app,
-        code,
-        bus: l.dirBus ?? nostrDirBus(),
-        pow: listing.pow,
-        state: () => this.listing!,
-        log: (line) => options.log?.(line),
-      });
-    }
+    if (options.listed) this.list(options.listed);
     const factory = options.bus ?? nostrBus();
     this.bus = factory(topicOf(options.app, code), {
       message: (m) => this.onMessage(m),
@@ -130,12 +112,65 @@ export class Host {
     return this.opened;
   }
 
+  /** whether the room is listed in the directory now (or will be, once it opens) */
+  get listed(): boolean {
+    return this.announcer !== undefined;
+  }
+
+  /**
+   * Lists the room in the directory (spec 11.4): now when the room is open, else when it opens. With no argument
+   * it lists again what was listed before `unlist()`, with the changes `setListing` made meanwhile. Each listing
+   * is a new directory subscription with a new key. Throws when the listing is out of range, when there is
+   * nothing to list again, when the room is listed already and a listing is passed (use `setListing`, or
+   * `unlist()` first), and after `close()`.
+   */
+  list(listed?: Listed) {
+    if (this.closed) throw new Error('atyha: the room is closed');
+    if (this.announcer) {
+      if (listed) throw new Error('atyha: the room is listed already (use setListing, or unlist first)');
+      return;
+    }
+    if (listed) {
+      const listing: ListingState = {
+        name: listed.name ?? '',
+        max: listed.max,
+        players: listed.players ?? 1,
+        password: listed.password ?? (this.password !== ''),
+        pow: listed.pow ?? HOST_POW,
+      };
+      checkListing(listing);
+      this.listing = listing;
+      this.dirBus = listed.dirBus;
+    } else if (!this.listing) {
+      throw new Error('atyha: nothing to list (pass a listing)');
+    }
+    this.announcer = new DirAnnouncer({
+      app: this.options.app,
+      code: this.code,
+      bus: this.dirBus ?? nostrDirBus(),
+      pow: this.listing!.pow,
+      state: () => this.listing!,
+      log: (line) => this.options.log?.(line),
+    });
+    if (this.opened) this.announcer.start();
+  }
+
+  /**
+   * Stops listing the room and keeps it open (spec 11.4): publishes a `gone` (best effort) and closes the
+   * directory subscription. Joining by code still works. Nothing happens when the room is not listed.
+   */
+  unlist() {
+    this.announcer?.close();
+    this.announcer = undefined;
+  }
+
   /**
    * Changes what the directory shows: name, players and max only (spec 11.4; password and pow stay). Throws when
-   * the host is not listed or the new listing is out of range. Publishes at once when the room is open.
+   * the host never had a listing or the new listing is out of range. Publishes at once when the room is open and
+   * listed; while it is not listed the change is kept for the next `list()`.
    */
   setListing(change: ListingChange) {
-    if (!this.announcer || !this.listing) throw new Error('atyha: this host is not listed (pass listed)');
+    if (!this.listing) throw new Error('atyha: this host has no listing (pass listed, or call list)');
     const next: ListingState = {
       ...this.listing,
       name: change.name ?? this.listing.name,
@@ -144,13 +179,13 @@ export class Host {
     };
     checkListing(next);
     this.listing = next;
-    this.announcer.changed();
+    this.announcer?.changed();
   }
 
   close() {
     this.closed = true;
     clearInterval(this.sweeper);
-    this.announcer?.close();
+    this.unlist();
     this.bus.close();
   }
 
