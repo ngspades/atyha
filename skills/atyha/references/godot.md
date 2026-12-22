@@ -86,7 +86,7 @@ func join(code: String) -> void:
 - The host is peer 1; Godot relays between joiners (`server_relay`). `max_players` counts the host.
 - `protocol` is the game's network version: mismatches are refused with "different game version".
 - `listed: {"name": "Ana's room", "max": 4}` lists the room in the public directory; the player count follows
-  the connected peers.
+  the connected peers. `net.unlist()` takes it off (the room stays open), `net.list()` puts it back.
 - `join_failed` errors: the atyha names, plus `webrtc` and `timeout` (direct connection failed: TURN needed).
 - `net.close()` leaves; joiners of a closed room get `multiplayer.server_disconnected`.
 - These connections talk to Godot games only. To exchange raw messages with browser, Unity, C or Go atyha
@@ -118,7 +118,10 @@ trickle-style API and write them into the SDP.
 ## Directory
 
 ```gdscript
-host.opened.connect(func(): host.set_listing("Ana's room", 1, 4, false))  # name, players, max, password -> Error
+host.list({"name": "Ana's room", "max": 4})               # any time after open(); also players, password, pow -> Error
+host.set_listing("Ana's room", 2, 4, false)               # players changed: name, players, max, password -> Error
+host.unlist()                                             # off the list; the room stays open, joinable by code
+host.list()                                               # listed again with the last values; host.is_listed()
 var lister := preload("res://addons/atyha/lister.gd").new()
 lister.changed.connect(func(): render(lister.rooms()))   # [{code, name, players, max, password, pow, seen_ms}]
 lister.open(APP_ID)                                       # min_pow: 16 bits by default
@@ -126,5 +129,13 @@ lister.open(APP_ID)                                       # min_pow: 16 bits by 
 ```
 
 Listing makes the code public (a password room still needs the password). The host re-announces every 30 s and
-sends `gone` after `close()`. An entry expires 75 s after its last announcement; a listing is a hint, so the
+sends `gone` after `unlist()` or `close()`. An entry expires 75 s after its last announcement; a listing is a hint, so the
 join may still fail with `no_room` or `rejected`.
+
+- `list` errors: `ERR_INVALID_PARAMETER` (out of range), `ERR_ALREADY_EXISTS` (new values while listed: use
+  `set_listing`, or `unlist` first), `ERR_DOES_NOT_EXIST` (no values and never listed), `ERR_UNCONFIGURED` (before
+  `open()` or after `close()`).
+- While unlisted, `set_listing` keeps the change for the next `list()` and sends nothing. On a room that never had a
+  listing it makes the first one (after `opened`).
+- `atyha_multiplayer.gd` has `net.list({name, max})`, `net.unlist()`, `net.is_listed()` and counts the players itself:
+  use these there, not `net.room`'s.

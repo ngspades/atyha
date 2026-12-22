@@ -345,7 +345,8 @@ func ParseDirMessage(text string) (DirMessage, bool) {
 
 // ---- the host side (section 11.4) ----
 
-// Listing says how a host lists its room (HostOptions.Listed, SetListing).
+// Listing says how a host lists its room (HostOptions.Listed, List,
+// SetListing).
 // Max is required; the other fields may be left out, and then take the
 // defaults of section 11.4.
 type Listing struct {
@@ -362,12 +363,19 @@ type Listing struct {
 	// Pow is the proof of work in bits, 1 to 40. Nil means DefaultHostPow.
 	Pow *int
 	// DirBus is the transport of the directory; the default relays when nil.
-	// Used when the room is first listed.
+	// Used when a listing starts (HostOptions.Listed, List).
 	DirBus DirBusFactory
 }
 
-// ErrHostClosed is returned by SetListing after the host is closed.
-var ErrHostClosed = errors.New("atyha: the host is closed")
+var (
+	// ErrHostClosed is returned by List and SetListing after the host is
+	// closed.
+	ErrHostClosed = errors.New("atyha: the host is closed")
+	// ErrNoListing: List(nil) on a host that never had a listing.
+	ErrNoListing = errors.New("atyha: this host has no listing (set HostOptions.Listed, or pass one to List)")
+	// ErrListed: List with a listing on a room that is listed.
+	ErrListed = errors.New("atyha: the room is listed already (use SetListing, or Unlist first)")
+)
 
 // listing is a resolved Listing.
 type listing struct {
@@ -378,20 +386,6 @@ type listing struct {
 	pow     int
 }
 
-// checkFields checks the fields SetListing may change (and that resolve
-// shares): name, max and players.
-func checkFields(name string, size, players int) error {
-	switch {
-	case !validName(name):
-		return errors.New("atyha: a listing name is at most 32 characters, with no control characters")
-	case size < 1 || size > 255:
-		return errors.New("atyha: a listing max is required, 1 to 255")
-	case players < 0 || players > size:
-		return errors.New("atyha: a listing players is 0 to max")
-	}
-	return nil
-}
-
 // resolveListing applies the defaults of section 11.4 and checks every
 // value; nothing is clamped. pwSet is whether the host has a password.
 func resolveListing(l Listing, pwSet bool) (listing, error) {
@@ -399,8 +393,13 @@ func resolveListing(l Listing, pwSet bool) (listing, error) {
 	if l.Players != nil {
 		players = *l.Players
 	}
-	if err := checkFields(l.Name, l.Max, players); err != nil {
-		return listing{}, err
+	switch {
+	case !validName(l.Name):
+		return listing{}, errors.New("atyha: a listing name is at most 32 characters, with no control characters")
+	case l.Max < 1 || l.Max > 255:
+		return listing{}, errors.New("atyha: a listing max is required, 1 to 255")
+	case players < 0 || players > l.Max:
+		return listing{}, errors.New("atyha: a listing players is 0 to max")
 	}
 	pow := DefaultHostPow
 	if l.Pow != nil {
@@ -418,23 +417,36 @@ func resolveListing(l Listing, pwSet bool) (listing, error) {
 
 // hostDirectory announces one room while it is listed and open.
 type hostDirectory struct {
-	code    string
-	app     string
-	pwSet   bool // HostOptions.Password is not empty
-	ctx     context.Context
-	factory DirBusFactory
-	clock   func() time.Time
-	jitter  func() time.Duration
-	logf    func(line string)
+	code   string
+	app    string
+	pwSet  bool // HostOptions.Password is not empty
+	ctx    context.Context
+	clock  func() time.Time
+	jitter func() time.Duration
+	logf   func(line string)
 
 	mu      sync.Mutex
 	open    bool
 	closed  bool
-	cfg     *listing // nil until the room is listed
-	bus     DirBus   // nil until the room is open and listed
-	ticking bool
-	last    DirMessage // the room message last published
-	lastAt  time.Time  // when it was published
+	listed  bool
+	cfg     *listing      // the last listing, kept while unlisted; nil when there never was one
+	factory DirBusFactory // of the last listing
+	run     *dirRun       // nil unless the room is open and listed
+
+	// gone is closed once the gone of the listing before was sent or given
+	// up; nil when there is none to wait for
+	gone <-chan struct{}
+}
+
+// dirRun is one listing on the air: its own subscription, and so its own key
+// (section 11.4, step 5). What outlives it (a timer, a late message) finds
+// that it is no longer hostDirectory.run, and does nothing.
+type dirRun struct {
+	bus    DirBus
+	stop   context.CancelFunc // ends announceUntil
+	held   bool               // the gone of the listing before was not sent yet: publish nothing
+	last   DirMessage         // the room message last published
+	lastAt time.Time          // when it was published
 }
 
 func (d *hostDirectory) roomLocked() DirMessage {
@@ -442,50 +454,87 @@ func (d *hostDirectory) roomLocked() DirMessage {
 	return DirMessage{T: DirRoom, Code: d.code, Name: c.name, N: c.players, Max: c.max, PW: c.pw}
 }
 
-// apply stores a listing. Before the room is listed it gives every field;
-// after that only name, players and max change (pw and pow stay). Before
-// the room is open it only stores it; once open, a change is announced at
-// once.
-func (d *hostDirectory) apply(l Listing) error {
+// list starts a listing: l, or the last one when l is nil. Before the room
+// is open it only stores it. An error changes nothing.
+func (d *hostDirectory) list(l *Listing) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	switch {
+	case d.closed:
+		return ErrHostClosed
+	case d.listed && l != nil:
+		return ErrListed
+	case d.listed:
+		return nil
+	case l == nil && d.cfg == nil:
+		return ErrNoListing
+	}
+	cfg, factory := d.cfg, d.factory
+	if l != nil {
+		c, err := resolveListing(*l, d.pwSet)
+		if err != nil {
+			return err
+		}
+		d.storeLocked(c, l.DirBus)
+	}
+	if d.open {
+		if err := d.startLocked(); err != nil {
+			d.cfg, d.factory = cfg, factory
+			return err
+		}
+	}
+	d.listed = true
+	return nil
+}
+
+// storeLocked keeps the values of a new listing.
+func (d *hostDirectory) storeLocked(c listing, factory DirBusFactory) {
+	if factory == nil {
+		factory = NostrDirBus(NostrOptions{})
+	}
+	d.cfg, d.factory = &c, factory
+}
+
+// change gives the listing a new name, players and max (pw and pow stay,
+// though they are checked), and announces it at once when the room is open
+// and listed. On a host that never had a listing it starts the first one,
+// with every field.
+func (d *hostDirectory) change(l Listing) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.closed {
 		return ErrHostClosed
 	}
+	next, err := resolveListing(l, d.pwSet)
+	if err != nil {
+		return err
+	}
 	if d.cfg == nil {
-		c, err := resolveListing(l, d.pwSet)
-		if err != nil {
-			return err
-		}
-		d.cfg = &c
-		if l.DirBus != nil {
-			d.factory = l.DirBus
-		}
+		d.storeLocked(next, l.DirBus)
+		d.listed = true
 	} else {
-		players := 1
-		if l.Players != nil {
-			players = *l.Players
-		}
-		if err := checkFields(l.Name, l.Max, players); err != nil {
-			return err
-		}
-		next := *d.cfg
-		next.name, next.max, next.players = l.Name, l.Max, players
+		next.pw, next.pow = d.cfg.pw, d.cfg.pow
 		d.cfg = &next
 	}
-	if !d.open {
-		return nil
-	}
 	switch {
-	case d.bus == nil:
-		d.startLocked()
-	case d.roomLocked() != d.last:
+	case !d.open || !d.listed:
+	case d.run == nil: // the first listing, or its subscription failed before
+		if err := d.startLocked(); err != nil {
+			d.logf("directory: " + err.Error())
+		}
+	case d.roomLocked() != d.run.last:
 		d.announceLocked()
 	}
 	return nil
 }
 
-// setOpen: the room is reachable; list it if it is listed.
+func (d *hostDirectory) isListed() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.listed
+}
+
+// setOpen: the room is reachable; start its listing if it has one.
 func (d *hostDirectory) setOpen() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -493,98 +542,150 @@ func (d *hostDirectory) setOpen() {
 		return
 	}
 	d.open = true
-	if d.cfg != nil {
-		d.startLocked()
+	if d.listed {
+		if err := d.startLocked(); err != nil {
+			d.logf("directory: " + err.Error())
+		}
 	}
 }
 
-func (d *hostDirectory) startLocked() {
+// startLocked subscribes and publishes the room, once the gone of the
+// listing before was sent: a lister that got the room first would keep the
+// old entry and ignore the new key.
+func (d *hostDirectory) startLocked() error {
+	r := &dirRun{}
 	bus, err := d.factory(DirTopicOf(d.app), DirBusHandlers{
-		Message: d.onMessage,
+		Message: func(text string, _ EventInfo) { d.onMessage(r, text) },
+		// what was published before a relay was connected reached nobody
+		Ready: func() { d.announce(r) },
 		Log: func(relay, what string) {
 			d.logf(relay + ": " + what)
 		},
 	})
 	if err != nil {
-		d.logf("directory: " + err.Error())
+		return err
+	}
+	ctx, stop := context.WithCancel(d.ctx)
+	r.bus, r.stop = bus, stop
+	d.run = r
+	if d.gone != nil {
+		select {
+		case <-d.gone:
+		default:
+			r.held = true
+		}
+	}
+	d.announceLocked()
+	go d.announceUntil(ctx, r, d.gone)
+	return nil
+}
+
+// announceLocked publishes the room now, unless it is held; the reply to ls
+// counts it.
+func (d *hostDirectory) announceLocked() {
+	if d.run.held {
 		return
 	}
-	d.bus = bus
-	d.announceLocked()
-	if !d.ticking {
-		d.ticking = true
-		go d.tick()
+	m := d.roomLocked()
+	d.run.bus.Publish(m.Encode(), d.cfg.pow)
+	d.run.last = m
+	d.run.lastAt = d.clock()
+}
+
+// announce publishes the room if r is still its listing.
+func (d *hostDirectory) announce(r *dirRun) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.run == r {
+		d.announceLocked()
 	}
 }
 
-// announceLocked publishes the room now; the 30 s timer and the reply to ls
-// count it.
-func (d *hostDirectory) announceLocked() {
-	m := d.roomLocked()
-	d.bus.Publish(m.Encode(), d.cfg.pow)
-	d.last = m
-	d.lastAt = d.clock()
-}
-
-func (d *hostDirectory) tick() {
+// announceUntil releases r when it is held, then publishes the room every
+// 30 s, until ctx ends.
+func (d *hostDirectory) announceUntil(ctx context.Context, r *dirRun, gone <-chan struct{}) {
+	if gone != nil {
+		select {
+		case <-ctx.Done():
+			return
+		case <-gone:
+		}
+		d.release(r)
+	}
 	t := time.NewTicker(dirAnnounceEvery)
 	defer t.Stop()
 	for {
 		select {
-		case <-d.ctx.Done():
+		case <-ctx.Done():
 			return
 		case <-t.C:
-			d.mu.Lock()
-			if d.bus != nil && !d.closed {
-				d.announceLocked()
-			}
-			d.mu.Unlock()
+			d.announce(r)
 		}
+	}
+}
+
+// release publishes the room if r was held and is still its listing.
+func (d *hostDirectory) release(r *dirRun) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.run == r && r.held {
+		r.held = false
+		d.announceLocked()
 	}
 }
 
 // onMessage answers an ls: a room is published after a random delay, unless
 // one was published in the 10 s before (checked now and when the delay ends).
-func (d *hostDirectory) onMessage(text string, _ EventInfo) {
+func (d *hostDirectory) onMessage(r *dirRun, text string) {
 	m, ok := ParseDirMessage(text)
 	if !ok || m.T != DirLs {
 		return
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.bus == nil || d.closed || d.clock().Sub(d.lastAt) < dirReplyGap {
+	if d.run != r || d.clock().Sub(r.lastAt) < dirReplyGap {
 		return
 	}
-	time.AfterFunc(d.jitter(), d.reply)
+	time.AfterFunc(d.jitter(), func() { d.reply(r) })
 }
 
-func (d *hostDirectory) reply() {
+func (d *hostDirectory) reply(r *dirRun) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.bus == nil || d.closed || d.clock().Sub(d.lastAt) < dirReplyGap {
+	if d.run != r || d.clock().Sub(r.lastAt) < dirReplyGap {
 		return
 	}
 	d.announceLocked()
 }
 
-// close publishes gone (best effort) and closes the subscription.
-func (d *hostDirectory) close() {
+// unlist publishes gone (best effort) and closes the subscription; the
+// listing is kept for the next list.
+func (d *hostDirectory) unlist() { d.end(false) }
+
+// close is unlist for good.
+func (d *hostDirectory) close() { d.end(true) }
+
+func (d *hostDirectory) end(closing bool) {
 	d.mu.Lock()
-	if d.closed {
-		d.mu.Unlock()
-		return
+	d.closed = d.closed || closing
+	d.listed = false
+	r := d.run
+	d.run = nil
+	if r != nil {
+		r.stop()
+		// a held listing published nothing to take back, and the next one
+		// still waits for the gone it waited for
+		if !r.held {
+			r.bus.Publish(DirMessage{T: DirGone, Code: d.code}.Encode(), d.cfg.pow)
+			d.gone = nil
+			if f, ok := r.bus.(DirBusFlusher); ok {
+				d.gone = f.Flushed()
+			}
+		}
 	}
-	d.closed = true
-	bus := d.bus
-	var pow int
-	if d.cfg != nil {
-		pow = d.cfg.pow
-	}
-	d.bus = nil
 	d.mu.Unlock()
-	if bus != nil {
-		bus.Publish(DirMessage{T: DirGone, Code: d.code}.Encode(), pow)
-		bus.Close()
+	if r != nil {
+		r.bus.Close()
 	}
 }
 
@@ -922,13 +1023,12 @@ func newHostDirectory(h *Host, opts HostOptions) *hostDirectory {
 		jitter = randomDelay
 	}
 	return &hostDirectory{
-		code:    h.code,
-		app:     opts.App,
-		pwSet:   opts.Password != "",
-		ctx:     h.ctx,
-		factory: NostrDirBus(NostrOptions{}),
-		clock:   clock,
-		jitter:  jitter,
-		logf:    h.log,
+		code:   h.code,
+		app:    opts.App,
+		pwSet:  opts.Password != "",
+		ctx:    h.ctx,
+		clock:  clock,
+		jitter: jitter,
+		logf:   h.log,
 	}
 }

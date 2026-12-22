@@ -81,6 +81,8 @@ export class Host {
   private announcer?: DirAnnouncer;
   private listing?: ListingState;
   private dirBus?: Listed['dirBus'];
+  /** settles when the `gone` of the last listing was sent (or given up) */
+  private gone: Promise<void> = Promise.resolve();
 
   constructor(options: HostOptions) {
     this.options = options;
@@ -152,7 +154,11 @@ export class Host {
       state: () => this.listing!,
       log: (line) => this.options.log?.(line),
     });
-    if (this.opened) this.announcer.start();
+    // the gone of the listing before goes first: a lister that got the new room first would keep the old entry
+    const announcer = this.announcer;
+    void this.gone.then(() => {
+      if (this.announcer === announcer && this.opened) announcer.start();
+    });
   }
 
   /**
@@ -160,7 +166,10 @@ export class Host {
    * directory subscription. Joining by code still works. Nothing happens when the room is not listed.
    */
   unlist() {
-    this.announcer?.close();
+    if (!this.announcer) return;
+    // chained: an announcer that never started resolves at once, and must not hide a gone still on its way
+    const closing = this.announcer.close();
+    this.gone = this.gone.then(() => closing);
     this.announcer = undefined;
   }
 

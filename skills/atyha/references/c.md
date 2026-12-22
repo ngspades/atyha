@@ -85,7 +85,10 @@ libdatachannel. `c/examples/` (the echo example) is the reference for doing this
 - Strings an event points to stay valid until the next poll of the same object; copy what you keep.
 - `now_ms` may be any monotonic millisecond clock (`atyha_now_ms()`). The directory lister is the exception: it
   takes the wall clock in milliseconds.
-- Directory: `atyha_host_set_listing(host, name, players, max, has_password, pow_bits)` on the host;
+- Directory: `atyha_host_set_listing(host, name, players, max, has_password, pow_bits)` on the host
+  (the first call lists the room, later ones change it); `atyha_host_unlist(host)` takes an open room off the
+  directory (joining by code still works; keep polling, the polls send its `gone`), `atyha_host_relist(host)` lists
+  it again with the last values, `atyha_host_list(host, ...)` with new ones, `atyha_host_is_listed(host)`;
   `atyha_lister_open`, `atyha_lister_poll`, `atyha_lister_count`, `atyha_lister_get` to read the open rooms.
 - C++ engines (custom, SDL, raylib, Defold native extensions, Unreal plugins) wrap the same calls: create the
   objects at startup, poll them from the game loop's tick.

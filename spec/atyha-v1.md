@@ -284,7 +284,7 @@ ignore unknown fields. A message that does not satisfy every rule below is ignor
 | t | fields | sent by |
 | --- | --- | --- |
 | `room` | `v`:1, `t`, `code`, `name`, `n`, `max`, `pw` | a listed host |
-| `gone` | `v`:1, `t`, `code` | a listed host, when its room closes |
+| `gone` | `v`:1, `t`, `code` | a listed host, when its room closes or stops being listed |
 | `ls` | `v`:1, `t` | whoever wants the list |
 
 ```
@@ -342,7 +342,9 @@ they are still range-checked). `pow` 0 is not a value: it is an error like any o
    a new listing, started as in step 1, on a **new directory subscription with a new key**, so the tombstone a
    lister keeps for the earlier `gone` (11.5, step 4) does not hide it. With no values, `list` uses those of the
    last listing, including what `setListing` changed since; with values, they are checked as above and may set
-   `pw` and `pow` again. While the room is not listed, `setListing` changes the values kept for the next `list`
+   `pw` and `pow` again. The first `room` of the new listing is published only after the `gone` of the listing
+   before it was handed to the relays (or given up): a lister that received them the other way round would keep
+   the old entry and ignore the new key until that entry expired. While the room is not listed, `setListing` changes the values kept for the next `list`
    and publishes nothing. Listing a room that is listed already with new values is an error (`setListing`
    changes a listing); with no values it does nothing. A lister that missed the `gone` keeps the old entry until
    it expires and ignores the new key until then (11.5, step 3.2): a listing is a hint.

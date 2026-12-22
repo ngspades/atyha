@@ -81,12 +81,16 @@ or full by the time someone joins it.
 ```rust
 use atyha::{Directory, Listing};
 
-// Host: start or change the listing.
+// Host: list the open room, then change the listing.
 let mut listing = Listing::new(4);
 listing.name = "Friday match".into();
-server.room.set_listing(listing.clone())?;
+server.room.list(Some(listing.clone()))?;
 listing.players = 2;
 server.room.set_listing(listing)?;
+
+// Full: off the list, the room stays open. Then listed again.
+server.room.unlist();
+server.room.list(None)?;
 
 // Browser: keep this handle and read rooms() on each refresh.
 let directory = Directory::open(&config, 16).await?;
@@ -97,8 +101,14 @@ for room in directory.rooms() {
 
 For a listing from the start, set `config.listed` before opening the host.
 `Listing::new(max)` defaults to one player, an empty name, the room's password
-flag and 18 bits of work. After the first listing, only the name and counts
-can change. Proof of work runs off the Tokio executor. See
+flag and 18 bits of work. `set_listing` changes only the name and counts; on a
+room that never had a listing it starts the first one, as before. After
+`unlist()` it publishes nothing: the change is kept for the next `list(None)`.
+
+After `unlist()`, joining by code still works. `list(None)` repeats the last
+listing; `list(Some(listing))` replaces every value. On a room that is already
+listed, `Some` is an error (use `set_listing`, or `unlist` first) and `None`
+does nothing. `is_listed()` tells whether the room is listed. Proof of work runs off the Tokio executor. See
 #xref("protocol", anchor: "11-directory")[section 11] for the refresh, proof
 and expiry rules.
 

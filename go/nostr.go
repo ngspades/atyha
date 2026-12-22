@@ -81,7 +81,7 @@ func NostrDirBus(opts NostrOptions) DirBusFactory {
 		if err != nil {
 			return nil, err
 		}
-		return &dirNostrBus{b}, nil
+		return &dirNostrBus{nostrBus: b}, nil
 	}
 }
 
@@ -137,7 +137,10 @@ func newNostrBus(opts NostrOptions, topic string, hooks relayHooks) (*nostrBus, 
 type messageBus struct{ *nostrBus }
 
 // dirNostrBus is a nostrBus carrying directory messages (section 11).
-type dirNostrBus struct{ *nostrBus }
+type dirNostrBus struct {
+	*nostrBus
+	queue jobQueue
+}
 
 type nostrBus struct {
 	topic  string
@@ -409,7 +412,7 @@ func (b *dirNostrBus) Publish(text string, pow int) {
 		return
 	}
 	b.pending.Add(1)
-	go func() {
+	b.queue.add(func() {
 		defer b.pending.Done()
 		createdAt := time.Now().Unix()
 		tags, ok := mineTags(b.ctx, b.signer.Pubkey, createdAt, [][]string{{"x", b.topic}}, text, pow)
@@ -421,7 +424,14 @@ func (b *dirNostrBus) Publish(text string, pow int) {
 			return
 		}
 		b.broadcast(ev)
-	}()
+	})
+}
+
+// Flushed: as DirBusFlusher.
+func (b *dirNostrBus) Flushed() <-chan struct{} {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.queue.flushed()
 }
 
 // Close ends the subscription. It never blocks its caller: publishes still

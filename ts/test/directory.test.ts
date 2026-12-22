@@ -444,3 +444,28 @@ test('a host that was never listed can be listed later, and list checks its valu
   host.close();
   list.close();
 });
+
+test('the gone of a listing goes out before the first room of the next one, however list and unlist interleave', async () => {
+  // a directory bus whose gone is slow to publish: the order of arrival is what a lister would get
+  const sent: string[] = [];
+  const slow: DirBusFactory = () => ({
+    async publish(content) {
+      const t = parseDirMessage(content)!.t;
+      if (t === 'gone') await new Promise((r) => setTimeout(r, 150));
+      sent.push(t);
+    },
+    close() {},
+  });
+  const host = new Host({ app: APP, bus: memoryHub(), listed: { max: 2, pow: 1, dirBus: slow }, onOffer: ({ sdp }) => ({ sdp }) });
+  await waitFor(() => sent.includes('room'));
+  host.unlist();
+  host.list();
+  host.unlist(); // the second listing never started: its close must not let the third overtake the first gone
+  host.list();
+  await waitFor(() => sent.filter((t) => t === 'room').length >= 2, 4_000);
+  const gone = sent.indexOf('gone');
+  assert.ok(gone > 0, 'the gone was sent');
+  assert.ok(sent.slice(0, gone).every((t) => t === 'room'), 'only rooms of the first listing before it');
+  assert.equal(sent.filter((t) => t === 'gone').length, 1, 'a listing that never started sends no gone');
+  host.close();
+});

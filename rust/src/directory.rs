@@ -313,25 +313,68 @@ impl Directory {
     }
 }
 
-/// Start a second subscription lazily, after the room opens. The host owns
-/// the sole watch sender, so closing the host also cancels pending work.
+/// What the host asks of its announcer. A watch channel keeps only the last
+/// value, so `round` tells a new listing from the one it replaced.
+#[derive(Clone, Default)]
+pub(crate) struct Listed {
+    /// The last listing, kept while the room is not listed.
+    pub listing: Option<Listing>,
+    pub on: bool,
+    round: u64,
+}
+
+impl Listed {
+    pub fn start(&mut self, listing: Listing) {
+        self.listing = Some(listing);
+        self.on = true;
+        self.round += 1;
+    }
+
+    fn is(&self, round: u64) -> bool {
+        self.on && self.round == round
+    }
+}
+
+/// Serve one listing after another. A new one waits for the `gone` of the
+/// last: a lister ignores a new key while it still holds the old entry. The
+/// host owns the sole watch sender, so closing it also cancels pending work.
 pub(crate) async fn announce(
     app: String,
     relays: Vec<String>,
     code: Code,
     password: bool,
-    mut updates: watch::Receiver<Option<Listing>>,
+    mut updates: watch::Receiver<Listed>,
 ) {
-    if updates.wait_for(Option::is_some).await.is_err() {
-        return;
+    loop {
+        let round = match updates.wait_for(|l| l.on).await {
+            Ok(listed) => listed.round,
+            Err(_) => return,
+        };
+        announce_round(&app, &relays, code, password, &mut updates, round).await;
+        // After losing every relay, stay quiet until this listing ends.
+        if updates.wait_for(|l| !l.is(round)).await.is_err() {
+            return;
+        }
     }
+}
+
+/// One listing: a directory subscription with its own key, opened after the
+/// room and ended by a `gone` when the room is unlisted or closes.
+async fn announce_round(
+    app: &str,
+    relays: &[String],
+    code: Code,
+    password: bool,
+    updates: &mut watch::Receiver<Listed>,
+    round: u64,
+) {
     let mut bus = loop {
-        if updates.has_changed().is_err() {
+        if updates.has_changed().is_err() || !updates.borrow_and_update().is(round) {
             return;
         }
         let connected = tokio::select! {
             change = updates.changed() => if change.is_err() { return; } else { continue; },
-            b = Bus::open(topic(&app), &relays) => b,
+            b = Bus::open(topic(app), relays) => b,
         };
         if let Ok(b) = connected {
             break b;
@@ -341,7 +384,7 @@ pub(crate) async fn announce(
             _ = sleep(Duration::from_secs(2)) => {}
         }
     };
-    let mut listing = updates.borrow_and_update().clone().unwrap();
+    let mut pow = 0;
     let mut last = None;
     let mut due = Instant::now();
     loop {
@@ -359,7 +402,14 @@ pub(crate) async fn announce(
                 continue;
             }
         }
-        listing = updates.borrow_and_update().clone().unwrap();
+        let listing = {
+            let listed = updates.borrow_and_update();
+            match &listed.listing {
+                Some(listing) if listed.is(round) => listing.clone(),
+                _ => break,
+            }
+        };
+        pow = listing.pow;
         let content = Entry::Room(
             code,
             listing.name.clone(),
@@ -373,7 +423,7 @@ pub(crate) async fn announce(
                 if changed.is_err() { break; }
                 due = Instant::now();
             },
-            result = bus.proof(content, listing.pow) => {
+            result = bus.proof(content, pow) => {
                 if let Ok(frame) = result {
                     if bus.broadcast(frame).is_err() { return; }
                     last = Some(Instant::now());
@@ -383,7 +433,7 @@ pub(crate) async fn announce(
         }
     }
     if last.is_some() {
-        let gone = bus.proof(Entry::Gone(code).encode(), listing.pow);
+        let gone = bus.proof(Entry::Gone(code).encode(), pow);
         if let Ok(Ok(frame)) = timeout(QUIET, gone).await {
             let _ = bus.broadcast(frame);
         }

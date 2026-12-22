@@ -22,6 +22,8 @@ tokio = { version = "1", features = ["rt", "macros", "time"] }
   `Channel::Reliable` for ordered actions, `Channel::Unreliable` for fresh
   snapshots. Negotiate readiness before sending game actions.
 - Public listing is opt-in (`Listing`, `Directory`); the code becomes visible.
+  `room.unlist()` takes a full room off the list and keeps it open;
+  `room.list(None)` lists it again.
   Close host and peers separately when leaving a match.
 - For an existing WebRTC engine omit the `rtc` feature. Adapt `atyha::host`
   and `atyha::join` callbacks to exchange non-trickle SDP.

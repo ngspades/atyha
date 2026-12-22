@@ -113,7 +113,7 @@ namespace Atyha
         public Action<string> Log;
         /// <summary>AtyhaLoop.Default when null</summary>
         public AtyhaLoop Loop;
-        /// <summary>list the room in the directory (spec 11); null: not listed</summary>
+        /// <summary>list the room in the directory (spec 11); null: not listed (Host.List can list it later)</summary>
         public ListingOptions Listed;
     }
 
@@ -137,10 +137,10 @@ namespace Atyha
         readonly List<long> hellos = new List<long>();
         readonly LoopTimer sweeper;
         readonly string password;
-        Announcer announcer;
-        string listName;
-        int listPlayers;
-        int listMax;
+        readonly object listGate = new object(); // guards the three below
+        ListingOptions listing; // our copy of the last listing, kept while unlisted; null: never had one
+        Announcer announcer; // null: not listed
+        int leaving; // listings that ended and whose gone is not out yet: a new one starts after them
         volatile bool opened;
         volatile bool closed;
 
@@ -153,6 +153,9 @@ namespace Atyha
         /// <summary>a relay confirmed the subscription</summary>
         public bool IsOpen { get { return opened; } }
 
+        /// <summary>whether the room is listed in the directory now (or will be, once it opens)</summary>
+        public bool IsListed { get { lock (listGate) return announcer != null; } }
+
         /// <summary>starts hosting; throws ArgumentException when options.Code is not a code</summary>
         public Host(HostOptions options)
         {
@@ -163,15 +166,8 @@ namespace Atyha
             Code = options.Code == null ? RoomCode.Generate() : RoomCode.Parse(options.Code);
             if (Code == null) throw new ArgumentException("atyha: not a room code");
             password = options.Password ?? "";
-            if (options.Listed != null)
-            {
-                var l = options.Listed;
-                Directory.CheckListing(l.Name, l.Players, l.Max, l.Pow);
-                listName = l.Name ?? "";
-                listPlayers = l.Players;
-                listMax = l.Max;
-            }
             loop = options.Loop ?? AtyhaLoop.Default;
+            if (options.Listed != null) List(options.Listed);
             var factory = options.Bus ?? Nostr.Bus();
             bus = factory(Protocol.Topic(options.App, Code), new BusHandlers
             {
@@ -180,12 +176,7 @@ namespace Atyha
                 {
                     if (opened || closed) return;
                     opened = true;
-                    if (options.Listed != null)
-                    {
-                        announcer = new Announcer(loop, options.App, Code, options.Listed.DirBus ?? Nostr.DirBus(), options.Listed.Pow,
-                            options.Listed.Password ?? (password.Length > 0), listName, listPlayers, listMax, options.Log);
-                        announcer.Start();
-                    }
+                    StartListing();
                     options.OnOpen?.Invoke();
                 },
                 Log = (relay, what) => options.Log?.Invoke(relay + ": " + what),
@@ -200,23 +191,90 @@ namespace Atyha
         }
 
         /// <summary>
-        /// Changes what the directory shows for this room (HostOptions.Listed): the name, the players, the max.
-        /// Announces at once when a value changed. Throws InvalidOperationException when the room is not listed.
+        /// Lists the room in the directory (spec 11.4): now when the room is open, else when it opens. With null it
+        /// lists again what was listed before Unlist, with the changes SetListing made meanwhile. Each listing is a
+        /// new directory subscription with a new key, started once the gone of the one before went out (List does not
+        /// wait for it). Throws ArgumentException when the listing is out of range, and
+        /// InvalidOperationException when there is nothing to list again, when the room is listed already and a
+        /// listing is passed (use SetListing, or Unlist first), and after Close. Safe from any thread.
+        /// </summary>
+        public void List(ListingOptions listed = null)
+        {
+            lock (listGate)
+            {
+                if (closed) throw new InvalidOperationException("atyha: the room is closed");
+                if (announcer != null)
+                {
+                    if (listed != null) throw new InvalidOperationException("atyha: the room is listed already (use SetListing, or Unlist first)");
+                    return;
+                }
+                if (listed != null)
+                {
+                    Directory.CheckListing(listed.Name, listed.Players, listed.Max, listed.Pow);
+                    listing = new ListingOptions
+                    {
+                        Name = listed.Name ?? "", Players = listed.Players, Max = listed.Max,
+                        Password = listed.Password ?? (password.Length > 0), Pow = listed.Pow, DirBus = listed.DirBus,
+                    };
+                }
+                else if (listing == null) throw new InvalidOperationException("atyha: nothing to list (pass a listing)");
+                announcer = new Announcer(loop, options.App, Code, listing.DirBus ?? Nostr.DirBus(), listing.Pow,
+                    listing.Password.Value, listing.Name, listing.Players, listing.Max, options.Log);
+                loop.Post(StartListing);
+            }
+        }
+
+        /// <summary>
+        /// On the loop, whenever something the current listing waits for happened: it starts when the room is open and
+        /// no gone is on its way (a lister that got the new room first would keep the old entry, spec 11.4).
+        /// </summary>
+        void StartListing()
+        {
+            Announcer a;
+            lock (listGate) a = opened && leaving == 0 ? announcer : null;
+            a?.Start();
+        }
+
+        /// <summary>
+        /// Stops listing the room and keeps it open (spec 11.4): publishes a gone (best effort) and closes the
+        /// directory subscription. Joining by code still works. Nothing happens when the room is not listed.
         /// Safe from any thread.
+        /// </summary>
+        public void Unlist()
+        {
+            lock (listGate)
+            {
+                if (announcer == null) return;
+                var a = announcer;
+                announcer = null;
+                leaving++;
+                loop.Post(() => a.Close(() =>
+                {
+                    lock (listGate) leaving--;
+                    StartListing();
+                }));
+            }
+        }
+
+        /// <summary>
+        /// Changes what the directory shows for this room: the name, the players, the max (spec 11.4; password and
+        /// pow stay). Announces at once when a value changed and the room is open and listed; while it is not listed
+        /// the change is kept for the next List(). Throws InvalidOperationException when the host never had a
+        /// listing, ArgumentException when a value is out of range. Safe from any thread.
         /// </summary>
         public void SetListing(string name, int players, int max)
         {
-            if (options.Listed == null) throw new InvalidOperationException("atyha: the room is not listed");
             name = name ?? "";
-            Directory.CheckListing(name, players, max, options.Listed.Pow);
-            loop.Post(() =>
+            lock (listGate)
             {
-                if (closed) return;
-                listName = name;
-                listPlayers = players;
-                listMax = max;
-                announcer?.SetState(name, players, max);
-            });
+                if (listing == null) throw new InvalidOperationException("atyha: this host has no listing (pass Listed, or call List)");
+                Directory.CheckListing(name, players, max, listing.Pow);
+                listing.Name = name;
+                listing.Players = players;
+                listing.Max = max;
+                var a = announcer;
+                if (a != null) loop.Post(() => a.SetState(name, players, max));
+            }
         }
 
         /// <summary>ends the room (closes the subscription; a listed room says gone first). Safe from any thread.</summary>
@@ -224,7 +282,7 @@ namespace Atyha
         {
             closed = true;
             sweeper.Cancel();
-            loop.Post(() => announcer?.Close());
+            Unlist();
             bus.Close();
         }
 

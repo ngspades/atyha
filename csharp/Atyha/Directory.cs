@@ -139,7 +139,7 @@ namespace Atyha
         public bool Pw;
     }
 
-    /// <summary>What a host lists about its room (HostOptions.Listed).</summary>
+    /// <summary>What a host lists about its room (HostOptions.Listed, Host.List).</summary>
     public sealed class ListingOptions
     {
         /// <summary>at most 32 code points, no control characters; "" when empty</summary>
@@ -552,7 +552,7 @@ namespace Atyha
 
     /// <summary>
     /// The host side (spec 11.4): publishes the room when the room opens, every 30 s and on a change; answers an ls
-    /// after 0 to 2 s, at most once per 10 s; publishes gone on close. Every method runs on the loop.
+    /// after 0 to 2 s, at most once per 10 s; publishes gone on close or unlist. Every method runs on the loop.
     /// </summary>
     internal sealed class Announcer
     {
@@ -610,17 +610,28 @@ namespace Atyha
             Room();
         }
 
-        /// <summary>the room closed: gone (best effort), then the subscription closes</summary>
-        public void Close()
+        /// <summary>the room closed or was unlisted: gone (best effort), then the subscription closes; done runs when the gone went out or was given up</summary>
+        public void Close(Action done)
         {
-            if (closed) return;
-            closed = true;
-            if (timer != null) timer.Cancel();
-            if (reply != null) reply.Cancel();
-            if (bus != null)
+            bool waits = false;
+            try
             {
+                if (closed) return;
+                closed = true;
+                if (timer != null) timer.Cancel();
+                if (reply != null) reply.Cancel();
+                if (bus == null) return;
                 bus.Publish(Directory.GoneJson(code), pow);
-                bus.Close();
+                if (bus is IDirBusFlush flush)
+                {
+                    flush.Close(done);
+                    waits = true;
+                }
+                else bus.Close();
+            }
+            finally
+            {
+                if (!waits) done();
             }
         }
 

@@ -101,13 +101,22 @@ Error names: `bad_code`, `no_relay`, `no_room`, `wrong_password`, `rejected` (re
 
 ```gdscript
 host.set_listing("Ana's room", 1, 4, false)   # name, players, max, password, pow = 18 -> Error (after opened)
+host.unlist()                                 # off the directory; the room stays open, joining by code still works
+host.list()                                   # -> Error; listed again, with the last values
 var lister := preload("res://addons/atyha/lister.gd").new()
 lister.changed.connect(func(): print(lister.rooms()))   # [{code, name, players, max, password, pow, seen_ms}]
 lister.open(APP_ID)                           # min_pow = 16
 # every frame: lister.poll()
 ```
 
-The host announces every 30 s, answers `ls`, and sends `gone` after `close()`, mined and sent in the background.
+The host announces every 30 s, answers `ls`, and sends `gone` after `close()` or `unlist()`, mined and sent in the
+background. `list({"name": "Ana's room", "max": 4})` lists a room with new values (also `players`, `password`, `pow`),
+whether it was listed before or never. It returns `ERR_INVALID_PARAMETER` for a value out of range,
+`ERR_ALREADY_EXISTS` when the room is listed already (use `set_listing`, or `unlist` first), `ERR_DOES_NOT_EXIST` for
+`list()` on a room that never had a listing, and `ERR_UNCONFIGURED` when the host is not open or is closed. While the
+room is not listed, `set_listing` publishes nothing: the change is kept for the next `list()`. `is_listed()` tells
+whether the room is listed, or will be once it opens. The multiplayer node has the same `list`, `unlist` and
+`is_listed` for the room of `host_game` (its `list` takes `{name, max}`).
 Every directory event received is checked: its id, its proof of work and its BIP-340 signature.
 
 = Speed <godot:speed>

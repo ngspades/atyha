@@ -37,7 +37,8 @@ static func valid_name(name: String) -> bool:
 	return true
 
 
-static func _is_int(v) -> bool:
+## a whole number (JSON numbers arrive as floats)
+static func is_int(v) -> bool:
 	return (v is int) or (v is float and is_finite(v) and v == floorf(v))
 
 
@@ -51,7 +52,7 @@ static func parse(text: String) -> Variant:
 	if j.parse(text) != OK:
 		return null  # Godot's parser also refuses a lone surrogate escape
 	var m = j.data
-	if not m is Dictionary or not _is_int(m.get("v")) or int(m["v"]) != 1:
+	if not m is Dictionary or not is_int(m.get("v")) or int(m["v"]) != 1:
 		return null
 	match m.get("t"):
 		"ls":
@@ -61,7 +62,7 @@ static func parse(text: String) -> Variant:
 		"room":
 			if not _code_ok(m.get("code")) or not m.get("name") is String or not valid_name(m["name"]):
 				return null
-			if not _is_int(m.get("n")) or not _is_int(m.get("max")) or not m.get("pw") is bool:
+			if not is_int(m.get("n")) or not is_int(m.get("max")) or not m.get("pw") is bool:
 				return null
 			var n := int(m["n"])
 			var mx := int(m["max"])
