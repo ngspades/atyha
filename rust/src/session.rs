@@ -2,7 +2,7 @@
 use crate::{
     Code, Config, Error, IceServer, Listing, Meta,
     crypto::{Id, Keys, Role, Sealed, Share},
-    directory::announce,
+    directory::{Listed, announce},
     nostr::Bus,
     random,
     wire::{self, Body, Message, parse_payload},
@@ -51,7 +51,7 @@ pub struct Joined {
 /// to wait for the optional signed `gone` publication.
 pub struct Host {
     code: Code,
-    updates: watch::Sender<Option<Listing>>,
+    updates: watch::Sender<Listed>,
     task: JoinHandle<Result<(), Error>>,
 }
 
@@ -60,25 +60,80 @@ impl Host {
         self.code
     }
 
-    /// Start listing, or update just the name and player counts. Password
-    /// indication and proof target are fixed when first listed.
+    /// Whether the room is listed in the directory now.
+    pub fn is_listed(&self) -> bool {
+        !self.is_closed() && self.updates.borrow().on
+    }
+
+    /// List the open room (section 11.4), whether it was listed before or
+    /// not. `None` repeats the last listing, with the changes made by
+    /// [`Host::set_listing`] since; it does nothing if already listed.
+    /// Every listing uses a new directory subscription and key.
+    ///
+    /// Fails if a value is out of range, if there is nothing to repeat, if
+    /// the room is closed, or if it is already listed and `listing` is
+    /// `Some`: use [`Host::set_listing`], or [`Host::unlist`] first.
+    pub fn list(&self, listing: Option<Listing>) -> Result<(), Error> {
+        self.change(|listed| {
+            if listed.on {
+                return match listing {
+                    Some(_) => Err(Error::Invalid(
+                        "listed already: use set_listing, or unlist first",
+                    )),
+                    None => Ok(false),
+                };
+            }
+            let listing = listing
+                .or_else(|| listed.listing.clone())
+                .ok_or(Error::Invalid("nothing to list: pass a listing"))?;
+            listing.validate()?;
+            listed.start(listing);
+            Ok(true)
+        })
+    }
+
+    /// Stop listing the room and keep it open: joining by code still works.
+    /// Publishes a signed `gone` in the background (best effort) and closes
+    /// the directory subscription. Does nothing if the room is not listed.
+    pub fn unlist(&self) {
+        self.updates
+            .send_if_modified(|listed| std::mem::take(&mut listed.on));
+    }
+
+    /// Start the first listing, or update just the name and player counts.
+    /// Password indication and proof target stay as they were listed. After
+    /// [`Host::unlist`] nothing is published: the change is kept for the
+    /// next `list(None)`. Fails if a value is out of range.
     pub fn set_listing(&self, mut listing: Listing) -> Result<(), Error> {
-        listing.validate()?;
-        if self.updates.is_closed() {
+        self.change(|listed| {
+            listing.validate()?;
+            let Some(previous) = &mut listed.listing else {
+                listed.start(listing);
+                return Ok(true);
+            };
+            listing.pow = previous.pow;
+            listing.password = previous.password;
+            if *previous == listing {
+                return Ok(false);
+            }
+            *previous = listing;
+            Ok(true)
+        })
+    }
+
+    /// Apply `edit` in one step; it returns whether it changed anything.
+    fn change(&self, edit: impl FnOnce(&mut Listed) -> Result<bool, Error>) -> Result<(), Error> {
+        if self.is_closed() {
             return Err(Error::Cancelled);
         }
-        self.updates.send_if_modified(|value| {
-            if let Some(previous) = value {
-                listing.pow = previous.pow;
-                listing.password = previous.password;
-                if *previous == listing {
-                    return false;
-                }
-            }
-            *value = Some(listing);
-            true
+        let mut result = Ok(());
+        self.updates.send_if_modified(|listed| {
+            edit(listed).unwrap_or_else(|e| {
+                result = Err(e);
+                false
+            })
         });
-        Ok(())
+        result
     }
 
     pub fn is_closed(&self) -> bool {
@@ -113,7 +168,11 @@ where
         b = Bus::open(code.topic(&config.app)?, &config.relays) => b?,
     };
 
-    let (updates, mut changes) = watch::channel(config.listed.take());
+    let mut listed = Listed::default();
+    if let Some(listing) = config.listed.take() {
+        listed.start(listing);
+    }
+    let (updates, mut changes) = watch::channel(listed);
     let task = tokio::spawn(async move {
         // The second sender lives only as long as the room's signalling.
         // Closing, cancelling, and losing every relay all stop its listing.

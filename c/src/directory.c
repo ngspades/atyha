@@ -31,6 +31,7 @@
 #define NAME_MAX_BYTES 128
 #define LISTED_MAX 255
 #define GONE_WAIT_MS 2000
+#define LEAVE_MS 30000
 #define DIR_POLL_MAX 512
 
 /* ------------------------------------------------------- public helpers */
@@ -208,9 +209,9 @@ static char* gone_text(const char* code)
 /* ------------------------------------------------------------- the host */
 
 /* spec 11.4: the values are checked, never changed; a bad one changes nothing.
-   name NULL or "" is empty. pw and pow are those of the first call (the
-   later calls ignore them, but their pow must still be in range). */
-int nj_listing_configure(nj_listing* L, const char* name, int n, int max, int pw, int pow)
+   name NULL or "" is empty. pw and pow are those of a fresh listing (a change
+   ignores them, but its pow must still be in range). */
+int nj_listing_configure(nj_listing* L, const char* name, int n, int max, int pw, int pow, int fresh)
 {
     const char* nm = name ? name : "";
     char* copy;
@@ -224,9 +225,10 @@ int nj_listing_configure(nj_listing* L, const char* name, int n, int max, int pw
     L->name = copy;
     L->n = n;
     L->max = max;
-    if (!L->on) {
+    if (fresh) {
         L->pw = pw ? 1 : 0;
         L->pow = pow;
+        L->known = 1;
         L->on = 1;
     }
     return 0;
@@ -264,12 +266,32 @@ static int answered_recently(const nj_listing* L, int64_t now)
     return L->room_sent && now - L->last_room < LS_ANSWER_GAP_MS;
 }
 
+/* polls the subscriptions that wait for their gone (what they hear is dropped) and closes those that sent it */
+static void leave(nj_listing* L, int64_t now)
+{
+    nj_leaving** pv = &L->leaving;
+    while (*pv) {
+        nj_leaving* v = *pv;
+        atyha_bus_event ev;
+        int i;
+        for (i = 0; i < DIR_POLL_MAX && v->bus->poll(v->bus, now, &ev); i++) {}
+        if (v->bus->pow_pending(v->bus) && now - v->since < LEAVE_MS) {
+            pv = &v->next;
+            continue;
+        }
+        *pv = v->next;
+        v->bus->destroy(v->bus);
+        free(v);
+    }
+}
+
 void nj_listing_tick(nj_listing* L, const atyha_transport* tr, const char* app, const char* code, int room_open,
                      int64_t now)
 {
     atyha_bus_event ev;
     char topic[65];
     int i, changed;
+    leave(L, now);
     if (!L->on) return;
     if (!L->bus) {
         if (!room_open) return;
@@ -292,6 +314,8 @@ void nj_listing_tick(nj_listing* L, const atyha_transport* tr, const char* app, 
         }
     }
     if (!L->ready || !L->bus->publish_pow) return;
+    /* a room heard before the gone of the listing before it would be ignored: another key (11.5, step 3.2) */
+    if (L->leaving) return;
 
     changed = !L->ann_valid || L->ann_n != L->n || L->ann_max != L->max || L->ann_pw != L->pw ||
               strcmp(L->ann_name, L->name ? L->name : "");
@@ -303,25 +327,69 @@ void nj_listing_tick(nj_listing* L, const atyha_transport* tr, const char* app, 
     }
 }
 
-void nj_listing_close(nj_listing* L, const char* code)
+/* queues the gone of a listing that was announced; 1 when the bus still has work to send */
+static int queue_gone(nj_listing* L, const char* code, int64_t now)
 {
-    if (!L->bus) return;
-    if (L->ready && L->room_sent && L->bus->publish_pow) {
-        char* text = gone_text(code);
-        if (text && !L->bus->publish_pow(L->bus, text, L->pow, atyha_now_ms())) {
-            int64_t t0 = atyha_now_ms();
-            atyha_bus_event ev;
-            /* best effort: the proof of work is a fraction of a second; wait a bounded time for it */
-            while (L->bus->pow_pending && L->bus->pow_pending(L->bus) && atyha_now_ms() - t0 < GONE_WAIT_MS)
-                L->bus->poll(L->bus, atyha_now_ms(), &ev);
-        }
-        free(text);
-    }
-    L->bus->destroy(L->bus);
+    char* text;
+    int queued;
+    if (!L->ready || !L->room_sent || !L->bus->publish_pow) return 0;
+    text = gone_text(code);
+    queued = text && !L->bus->publish_pow(L->bus, text, L->pow, now);
+    free(text);
+    return queued && L->bus->pow_pending && L->bus->pow_pending(L->bus);
+}
+
+/* best effort: the proof of work is a fraction of a second; waits for it until the time t_end */
+static void wait_gone(atyha_bus* bus, int64_t t_end)
+{
+    atyha_bus_event ev;
+    while (bus->pow_pending(bus) && atyha_now_ms() < t_end) bus->poll(bus, atyha_now_ms(), &ev);
+}
+
+/* the subscription is over: the next listing starts on another one */
+static void forget_bus(nj_listing* L)
+{
     L->bus = NULL;
     L->ready = 0;
     L->room_sent = 0;
+    L->ann_valid = 0;
     L->ls_pending = 0;
+}
+
+void nj_listing_unlist(nj_listing* L, const char* code, int64_t now)
+{
+    L->on = 0;
+    if (!L->bus) return;
+    if (queue_gone(L, code, now)) {
+        nj_leaving* v = (nj_leaving*)malloc(sizeof *v);
+        if (v) {
+            v->bus = L->bus;
+            v->since = now;
+            v->next = L->leaving;
+            L->leaving = v;
+            forget_bus(L);
+            return;
+        }
+    }
+    L->bus->destroy(L->bus);
+    forget_bus(L);
+}
+
+void nj_listing_close(nj_listing* L, const char* code)
+{
+    int64_t t_end = atyha_now_ms() + GONE_WAIT_MS;
+    L->on = 0;
+    while (L->leaving) {
+        nj_leaving* v = L->leaving;
+        L->leaving = v->next;
+        wait_gone(v->bus, t_end);
+        v->bus->destroy(v->bus);
+        free(v);
+    }
+    if (!L->bus) return;
+    if (queue_gone(L, code, atyha_now_ms())) wait_gone(L->bus, t_end);
+    L->bus->destroy(L->bus);
+    forget_bus(L);
 }
 
 void nj_listing_free(nj_listing* L)

@@ -185,10 +185,13 @@ export class DirAnnouncer {
     this.room();
   }
 
-  /** the room closes: `gone` (best effort), then the directory subscription ends */
-  close() {
+  /**
+   * The room closes or stops being listed: `gone` (best effort), then the directory subscription ends. Resolves
+   * once the `gone` was handed to the relays or given up.
+   */
+  close(): Promise<void> {
     this.closed = true;
-    if (!this.bus || !this.active) return;
+    if (!this.bus || !this.active) return Promise.resolve();
     this.active = false;
     clearInterval(this.timer);
     clearTimeout(this.replyTimer);
@@ -198,6 +201,7 @@ export class DirAnnouncer {
       await bus.publish(text, { pow: this.opts.pow }).catch(() => {});
       bus.close();
     });
+    return this.queue;
   }
 
   /** a `room` was published in the last REPLY_GAP_MS */

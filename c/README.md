@@ -200,6 +200,10 @@ password room is listed too, with `pw`); a room that is not listed is unchanged.
 if (atyha_host_set_listing(host, "Sala do Gustavo", 1, 4, /* pw */ 0, /* pow bits */ 18) != 0) { /* out of range */ }
 /* name: UTF-8, at most 32 code points; n: players now (0..max); max: 1..255; pw and pow: of the first call */
 atyha_host_set_listing(host, "Sala do Gustavo", 2, 4, 0, 18);   /* a change is sent at the next poll */
+/* off the directory and back, with the room open all along: */
+atyha_host_unlist(host);                                        /* gone; joining by code still works */
+atyha_host_set_listing(host, "Sala do Gustavo", 3, 4, 0, 18);   /* not listed: kept, nothing is published */
+atyha_host_relist(host);                                        /* listed again with the kept values */
 
 /* a lister: any program, any time. Its bus opener is the Nostr bus of the topic it is given: */
 static atyha_bus* open_nostr(void* user, const char* topic)
@@ -218,6 +222,16 @@ for (;;) {                                  /* every tick; wall_ms: Unix time in
 }
 atyha_lister_close(lister);
 ```
+
+`atyha_host_unlist` does not block: the polls that follow mine and send the `gone`, so
+keep polling (`atyha_host_destroy` waits up to 2 s for it instead). `atyha_host_list`
+takes the values of `atyha_host_set_listing` and lists a room that is not listed (never
+listed, or unlisted); it may set `pw` and `pow` again, and is refused (-1) while the room
+is listed. `atyha_host_relist` reuses the last values: -1 when there are none, nothing
+happens when the room is listed. Either one is a new listing, on a new subscription with a
+new key; its first `room` waits for the `gone` of the one before (at most 30 s of the
+polls' clock). `atyha_host_is_listed` tells whether the room is listed, or will be once it
+opens.
 
 `atyha_lister_open` takes an `atyha_bus_open_fn` (the one of `atyha_memory_bus_open` in
 tests, or a function over `atyha_nostr_bus_open` as above).

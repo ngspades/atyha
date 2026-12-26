@@ -575,19 +575,6 @@ func nilOffer(context.Context, OfferInfo) (OfferReply, error) { return OfferRepl
 func TestHostAnswersLsAtMostOncePer10s(t *testing.T) {
 	clk := newFakeClock()
 	dir := DirMemoryHub()
-	host, err := NewHost(HostOptions{
-		App: "test", Bus: MemoryHub(), OnOffer: nilOffer,
-		Listed:    &Listing{Name: "x", Max: 2, Pow: ip(8), DirBus: dir},
-		dirClock:  clk.Now,
-		dirJitter: func() time.Duration { return 0 },
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer host.Close()
-	<-host.Opened()
-	time.Sleep(200 * time.Millisecond) // the announcement at open goes to nobody
-
 	var rooms int32
 	col, err := dir(DirTopicOf("test"), DirBusHandlers{Message: func(text string, _ EventInfo) {
 		if m, ok := ParseDirMessage(text); ok && m.T == DirRoom {
@@ -598,6 +585,19 @@ func TestHostAnswersLsAtMostOncePer10s(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer col.Close()
+	host, err := NewHost(HostOptions{
+		App: "test", Bus: MemoryHub(), OnOffer: nilOffer,
+		Listed:    &Listing{Name: "x", Max: 2, Pow: ip(1), DirBus: dir},
+		dirClock:  clk.Now,
+		dirJitter: func() time.Duration { return 0 },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+	// at open, and when the directory subscription is confirmed
+	waitFor(t, "the first announcements", func() bool { return atomic.LoadInt32(&rooms) == 2 })
+	atomic.StoreInt32(&rooms, 0)
 	ask := func(want int32) {
 		t.Helper()
 		col.Publish(DirMessage{T: DirLs}.Encode(), 0)
@@ -686,6 +686,484 @@ func TestHostCloseSendsGoneAndRefusesListing(t *testing.T) {
 	}
 }
 
+// Unlist takes an open room off the directory and List puts it back with a
+// new key (section 11.4, steps 4 and 5).
+func TestHostUnlistAndList(t *testing.T) {
+	dir := DirMemoryHub()
+	lister, err := ListRooms(context.Background(), ListOptions{App: "test", MinPow: 8, Bus: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lister.Close()
+	var mu sync.Mutex
+	var heard []DirMessage
+	var keys []string
+	spy, err := dir(DirTopicOf("test"), DirBusHandlers{Message: func(text string, ev EventInfo) {
+		if m, ok := ParseDirMessage(text); ok && m.T != DirLs {
+			mu.Lock()
+			heard, keys = append(heard, m), append(keys, ev.Pubkey)
+			mu.Unlock()
+		}
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer spy.Close()
+	count := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(heard)
+	}
+
+	rooms := MemoryHub()
+	host, err := NewHost(HostOptions{
+		App: "test", Bus: rooms,
+		OnOffer: func(_ context.Context, o OfferInfo) (OfferReply, error) { return OfferReply{SDP: o.SDP}, nil },
+		Listed:  &Listing{Name: "Sala", Max: 2, Pow: ip(8), DirBus: dir},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+	mine := func() *RoomEntry { return find(lister.Rooms(), host.Code()) }
+	if !host.Listed() {
+		t.Error("not listed before it opens")
+	}
+	waitFor(t, "the room is listed", func() bool { return mine() != nil })
+	// announced at open, and when the directory subscription is confirmed
+	waitFor(t, "the first announcements", func() bool { return count() == 2 })
+
+	host.Unlist()
+	if host.Listed() {
+		t.Error("listed after Unlist")
+	}
+	waitFor(t, "gone removes the room", func() bool { return mine() == nil })
+	waitFor(t, "gone is heard", func() bool { return count() == 3 })
+	host.Unlist() // not listed: nothing happens
+	if !host.IsOpen() {
+		t.Error("Unlist closed the room")
+	}
+	if _, err := Join(context.Background(), JoinOptions{
+		App: "test", Code: host.Code(), Bus: rooms,
+		MakeOffer: func(context.Context, []IceServer, Meta) (string, error) { return "sdp", nil },
+	}); err != nil {
+		t.Errorf("joining an unlisted room by its code: %v", err)
+	}
+
+	// while it is not listed a change is kept and nothing is published
+	before := count()
+	if err := host.SetListing(Listing{Name: "Sala", Max: 2, Players: ip(2)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := host.SetListing(Listing{Name: "Sala", Max: 2, Players: ip(3)}); err == nil {
+		t.Error("a bad change was accepted while unlisted")
+	}
+	time.Sleep(300 * time.Millisecond)
+	if n := count(); n != before || mine() != nil {
+		t.Errorf("%d messages published while unlisted", n-before)
+	}
+
+	if err := host.List(nil); err != nil {
+		t.Fatal(err)
+	}
+	if !host.Listed() {
+		t.Error("not listed after List")
+	}
+	waitFor(t, "the room is listed again", func() bool { return mine() != nil })
+	if r := mine(); r.Name != "Sala" || r.Players != 2 {
+		t.Errorf("listed again as %+v", r)
+	}
+	waitFor(t, "the new room is heard", func() bool { return count() > before })
+	mu.Lock()
+	if keys[0] == keys[len(keys)-1] {
+		t.Error("the new listing has the key of the old one")
+	}
+	mu.Unlock()
+	if err := host.List(nil); err != nil { // listed, no values: nothing happens
+		t.Error(err)
+	}
+	if err := host.List(&Listing{Max: 4, DirBus: dir}); err != ErrListed {
+		t.Errorf("List with values while listed: %v", err)
+	}
+
+	host.Close()
+	waitFor(t, "gone removes the room", func() bool { return mine() == nil })
+	if host.Listed() {
+		t.Error("listed after Close")
+	}
+	if err := host.List(nil); err != ErrHostClosed {
+		t.Errorf("List after Close: %v", err)
+	}
+	host.Unlist()
+}
+
+// A new key is not hidden by the tombstone of the old one, even in the same
+// second.
+func TestListerSeesRelistInTheSameSecond(t *testing.T) {
+	clk := newFakeClock()
+	l := testLister(clk)
+	now := clk.Now().Unix()
+	put(l, "old", dirRoom(codeN(1), "a"), 16, now)
+	put(l, "old", DirMessage{T: DirGone, Code: codeN(1)}, 16, now)
+	put(l, "old", dirRoom(codeN(1), "a"), 16, now)
+	if len(l.Rooms()) != 0 {
+		t.Fatal("the tombstone does not hide the old key")
+	}
+	put(l, "new", dirRoom(codeN(1), "b"), 16, now)
+	if r := find(l.Rooms(), codeN(1)); r == nil || r.Name != "b" {
+		t.Fatalf("the new key is hidden: %+v", r)
+	}
+}
+
+// A host that was never listed can be listed later; List checks its values,
+// and a new listing may set password and pow again.
+func TestHostListLater(t *testing.T) {
+	dir := DirMemoryHub()
+	lister, err := ListRooms(context.Background(), ListOptions{App: "test", MinPow: 8, Bus: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lister.Close()
+	host, err := NewHost(HostOptions{App: "test", Password: "pw", Bus: MemoryHub(), OnOffer: nilOffer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+	<-host.Opened()
+	mine := func() *RoomEntry { return find(lister.Rooms(), host.Code()) }
+
+	host.Unlist() // never listed: nothing happens
+	if err := host.List(nil); err != ErrNoListing {
+		t.Errorf("List(nil) with nothing to list: %v", err)
+	}
+	for _, bad := range []Listing{{Max: 0}, {Max: 2, Players: ip(3)}, {Max: 2, Pow: ip(41)}, {Name: "a\tb", Max: 2}} {
+		bad.DirBus = dir
+		if err := host.List(&bad); err == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+	if host.Listed() || host.List(nil) != ErrNoListing {
+		t.Error("a refused listing was kept")
+	}
+
+	if err := host.List(&Listing{Name: "Depois", Max: 4, Pow: ip(8), DirBus: dir}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the room is listed", func() bool { return mine() != nil })
+	if r := mine(); r.Name != "Depois" || r.Max != 4 || !r.Password {
+		t.Errorf("listed as %+v", r)
+	}
+
+	host.Unlist()
+	waitFor(t, "gone removes the room", func() bool { return mine() == nil })
+	if err := host.List(&Listing{Name: "Outra", Max: 2, Password: bp(false), Pow: ip(9), DirBus: dir}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the new listing is listed", func() bool { return mine() != nil })
+	if r := mine(); r.Name != "Outra" || r.Password || r.Pow < 9 {
+		t.Errorf("listed as %+v", r)
+	}
+}
+
+// SetListing on a host that never had a listing starts the first one, with
+// every field.
+func TestHostSetListingStartsTheFirstListing(t *testing.T) {
+	dir := DirMemoryHub()
+	lister, err := ListRooms(context.Background(), ListOptions{App: "test", MinPow: 8, Bus: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lister.Close()
+	host, err := NewHost(HostOptions{App: "test", Password: "pw", Bus: MemoryHub(), OnOffer: nilOffer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+	<-host.Opened()
+	if err := host.SetListing(Listing{Max: 0, DirBus: dir}); err == nil || host.Listed() {
+		t.Errorf("a bad first listing: %v, listed %v", err, host.Listed())
+	}
+	if err := host.SetListing(Listing{Name: "A", Max: 3, Password: bp(false), Pow: ip(8), DirBus: dir}); err != nil || !host.Listed() {
+		t.Fatalf("the first listing: %v, listed %v", err, host.Listed())
+	}
+	mine := func() *RoomEntry { return find(lister.Rooms(), host.Code()) }
+	waitFor(t, "the room is listed", func() bool { return mine() != nil })
+	if r := mine(); r.Name != "A" || r.Max != 3 || r.Password {
+		t.Errorf("listed as %+v", r)
+	}
+	if err := host.SetListing(Listing{Max: 3, Pow: ip(41)}); err == nil {
+		t.Error("a pow out of range was accepted")
+	}
+}
+
+// Unlist and List at once: the gone reaches the listers before the new room,
+// even when the room takes far less to mine, so the room stays listed.
+func TestHostRelistSendsGoneFirst(t *testing.T) {
+	dir := DirMemoryHub()
+	lister, err := ListRooms(context.Background(), ListOptions{App: "test", MinPow: 1, Bus: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lister.Close()
+	type heardMessage struct {
+		t, key string
+	}
+	heard := make(chan heardMessage, 4096)
+	spy, err := dir(DirTopicOf("test"), DirBusHandlers{Message: func(text string, ev EventInfo) {
+		if m, ok := ParseDirMessage(text); ok && m.T != DirLs {
+			heard <- heardMessage{m.T, ev.Pubkey}
+		}
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer spy.Close()
+	next := func() heardMessage {
+		t.Helper()
+		select {
+		case m := <-heard:
+			return m
+		case <-time.After(5 * time.Second):
+			t.Fatal("nothing published")
+			return heardMessage{}
+		}
+	}
+	host, err := NewHost(HostOptions{
+		App: "test", Bus: MemoryHub(), OnOffer: nilOffer,
+		Listed: &Listing{Max: 2, Pow: ip(10), DirBus: dir},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+	key := next().key
+	for i := 0; i < 60; i++ {
+		host.Unlist()
+		var again *Listing // nil on even turns; else a pow that changes by turns
+		if i%2 == 1 {
+			again = &Listing{Max: 2, Pow: ip([]int{1, 10}[i/2%2]), DirBus: dir}
+		}
+		if err := host.List(again); err != nil {
+			t.Fatal(err)
+		}
+		m := next()
+		for m.key == key && m.t == DirRoom { // sent before Unlist
+			m = next()
+		}
+		if m.key != key || m.t != DirGone {
+			t.Fatalf("turn %d: %s of the new listing before the gone", i, m.t)
+		}
+		if m = next(); m.key == key || m.t != DirRoom {
+			t.Fatalf("turn %d: %+v after the gone of %s", i, m, key)
+		}
+		key = m.key
+		waitFor(t, "the room is listed again", func() bool { return find(lister.Rooms(), host.Code()) != nil })
+	}
+}
+
+// recordingDirBus records what is published; its events are sent when
+// flushed is closed.
+type recordingDirBus struct {
+	h       DirBusHandlers
+	flushed chan struct{}
+
+	mu     sync.Mutex
+	texts  []string
+	closed bool
+}
+
+func (b *recordingDirBus) Publish(text string, _ int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.texts = append(b.texts, text)
+}
+
+func (b *recordingDirBus) Close() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.closed = true
+}
+
+func (b *recordingDirBus) Flushed() <-chan struct{} { return b.flushed }
+
+func (b *recordingDirBus) state() (texts []string, closed bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]string(nil), b.texts...), b.closed
+}
+
+// While the gone of the listing before is on its way the next listing
+// publishes nothing, and Unlist or Close ends it without a trace.
+func TestHostRelistWaitsForGone(t *testing.T) {
+	var buses []*recordingDirBus // the calls below are all on this goroutine
+	dir := func(_ string, h DirBusHandlers) (DirBus, error) {
+		b := &recordingDirBus{h: h, flushed: make(chan struct{})}
+		buses = append(buses, b)
+		return b, nil
+	}
+	host, err := NewHost(HostOptions{App: "test", Bus: MemoryHub(), OnOffer: nilOffer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+	<-host.Opened()
+	waitFor(t, "the directory knows the room is open", func() bool {
+		host.dir.mu.Lock()
+		defer host.dir.mu.Unlock()
+		return host.dir.open
+	})
+	list := func(l *Listing) {
+		t.Helper()
+		if err := host.List(l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	silent := func(i int, wantClosed bool) {
+		t.Helper()
+		if texts, closed := buses[i].state(); len(texts) != 0 || closed != wantClosed {
+			t.Errorf("bus %d published %q, closed %v", i, texts, closed)
+		}
+	}
+
+	list(&Listing{Max: 4, Pow: ip(8), DirBus: dir})
+	host.Unlist()
+	if texts, closed := buses[0].state(); len(texts) != 2 || !closed {
+		t.Fatalf("the first listing published %q, closed %v", texts, closed)
+	}
+
+	list(nil)
+	buses[1].h.Ready()
+	buses[1].h.Message(DirMessage{T: DirLs}.Encode(), EventInfo{})
+	if err := host.SetListing(Listing{Max: 4, Players: ip(3)}); err != nil {
+		t.Fatal(err)
+	}
+	silent(1, false)
+	host.Unlist()
+	silent(1, true)
+
+	list(nil) // still waits for the gone of the first
+	silent(2, false)
+	close(buses[0].flushed)
+	waitFor(t, "the room is published after the gone", func() bool {
+		texts, _ := buses[2].state()
+		return len(texts) > 0
+	})
+	if texts, _ := buses[2].state(); len(texts) != 1 || !strings.Contains(texts[0], `"n":3`) {
+		t.Errorf("published %q", texts)
+	}
+	silent(1, true)
+
+	host.Unlist()
+	list(nil)
+	host.Close()
+	silent(3, true)
+	close(buses[2].flushed)
+	time.Sleep(50 * time.Millisecond)
+	silent(3, true)
+}
+
+// A room unlisted or listed before it opens starts as it was left.
+func TestHostListBeforeOpen(t *testing.T) {
+	ready := make(chan func(), 1)
+	bus := func(_ string, h BusHandlers) (Bus, error) {
+		ready <- h.Ready
+		return fakeBus{}, nil
+	}
+	var subscriptions int32
+	dir := func(string, DirBusHandlers) (DirBus, error) {
+		atomic.AddInt32(&subscriptions, 1)
+		return fakeDirBus{}, nil
+	}
+	host, err := NewHost(HostOptions{App: "test", Bus: bus, OnOffer: nilOffer, Listed: &Listing{Max: 2, Pow: ip(8), DirBus: dir}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+	host.Unlist()
+	if host.Listed() {
+		t.Error("listed after Unlist")
+	}
+	if err := host.List(nil); err != nil || !host.Listed() {
+		t.Errorf("List before open: %v", err)
+	}
+	host.Unlist()
+	(<-ready)()
+	if n := atomic.LoadInt32(&subscriptions); n != 0 {
+		t.Errorf("%d subscriptions of an unlisted room", n)
+	}
+	if err := host.List(nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := atomic.LoadInt32(&subscriptions); n != 1 {
+		t.Errorf("%d subscriptions, want 1", n)
+	}
+}
+
+type fakeBus struct{}
+
+func (fakeBus) Publish(Message) {}
+func (fakeBus) Close()          {}
+
+// countingDirBus counts the subscriptions that are open.
+type countingDirBus struct {
+	DirBus
+	once sync.Once
+	open *int32
+}
+
+func (b *countingDirBus) Close() {
+	b.once.Do(func() { atomic.AddInt32(b.open, -1) })
+	b.DirBus.Close()
+}
+
+// List, Unlist, SetListing, Listed and Close from many goroutines (for the
+// race detector); no subscription is left open.
+func TestHostListingConcurrently(t *testing.T) {
+	hub := DirMemoryHub()
+	var open int32
+	dir := func(topic string, h DirBusHandlers) (DirBus, error) {
+		b, err := hub(topic, h)
+		if err != nil {
+			return nil, err
+		}
+		atomic.AddInt32(&open, 1)
+		return &countingDirBus{DirBus: b, open: &open}, nil
+	}
+	host, err := NewHost(HostOptions{
+		App: "test", Bus: MemoryHub(), OnOffer: nilOffer,
+		Listed: &Listing{Max: 4, Pow: ip(1), DirBus: dir},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for g := 0; g < 8; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 50; i++ {
+				switch (g + i) % 4 {
+				case 0:
+					host.List(nil)
+				case 1:
+					host.Unlist()
+				case 2:
+					host.SetListing(Listing{Max: 4, Players: ip(i % 5)})
+				case 3:
+					host.Listed()
+				}
+				if g == 0 && i == 40 {
+					host.Close()
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if n := atomic.LoadInt32(&open); n != 0 || host.Listed() {
+		t.Errorf("%d subscriptions left open, listed %v", n, host.Listed())
+	}
+}
+
 // The whole flow: a lister, a listed host, a change, and the close of the
 // host (gone).
 func TestDirectoryEndToEnd(t *testing.T) {
@@ -735,6 +1213,33 @@ func TestDirMemoryHubMinesProofOfWork(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("no event")
+	}
+}
+
+// Events are sent in the order they were published, whatever each one takes
+// to mine.
+func TestDirMemoryHubKeepsOrder(t *testing.T) {
+	hub := DirMemoryHub()
+	got := make(chan int, 1)
+	b, _ := hub(DirTopicOf("test"), DirBusHandlers{Message: func(text string, ev EventInfo) {
+		m, _ := ParseDirMessage(text)
+		got <- m.N
+	}})
+	defer b.Close()
+	a, _ := hub(DirTopicOf("test"), DirBusHandlers{})
+	defer a.Close()
+	for i, pow := range []int{12, 0} {
+		a.Publish(DirMessage{T: DirRoom, Code: codeN(1), N: i, Max: 9}.Encode(), pow)
+	}
+	for i := 0; i < 2; i++ {
+		select {
+		case n := <-got:
+			if n != i {
+				t.Fatalf("message %d arrived in place %d", n, i)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("no event")
+		}
 	}
 }
 

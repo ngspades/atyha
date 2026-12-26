@@ -1109,6 +1109,244 @@ static class Program
             quiet.Close();
             True(!any, "a room that is not listed does not show");
         });
+        TestAsync("directory: Unlist takes an open room off, List puts it back with a new key (memory hub)", async () =>
+        {
+            var hub = new MemoryHub();
+            var spy = new SpyDir(hub.DirFactory);
+            var app = "dir-unlist";
+            using (var lister = Atyha.Directory.List(new ListOptions { App = app, MinPow = 8, Bus = hub.DirFactory }))
+            {
+                var host = new Host(new HostOptions
+                {
+                    App = app, Bus = hub.Factory, OnOffer = o => Task.FromResult(OfferReply.Answer("x")),
+                    Listed = new ListingOptions { Name = "Sala", Max = 2, Pow = 8, DirBus = spy.Factory },
+                });
+                Func<RoomEntry> mine = () => lister.Rooms.FirstOrDefault(r => r.Code == host.Code);
+                True(host.IsListed, "listed from the options, before it opens");
+                await WaitFor(() => mine() != null, "the room is listed");
+
+                host.Unlist();
+                True(!host.IsListed, "not listed after Unlist");
+                await WaitFor(() => mine() == null, "the room is off the list");
+                await WaitFor(() => spy.Closed == 1, "the directory subscription is closed");
+                True(host.IsOpen, "the room itself stays open");
+                var joined = await Join(hub, host.Code, "", app);
+                Eq("x", joined.Sdp, "joining by code still works");
+                host.Unlist(); // not listed: nothing happens
+
+                // while it is not listed a change is kept and nothing is published
+                int sent = spy.Count;
+                host.SetListing("Sala", 2, 2);
+                bool refused = false;
+                try { host.SetListing("Sala", 3, 2); } catch (ArgumentException) { refused = true; }
+                True(refused, "a value out of range is refused while unlisted too");
+                await Task.Delay(300);
+                True(mine() == null && spy.Count == sent && spy.Opened == 1, "nothing published while unlisted");
+
+                host.List();
+                True(host.IsListed, "listed again");
+                await WaitFor(() => mine() != null, "the room is listed again");
+                Eq("2", mine().Players.ToString(), "the change made while unlisted is listed");
+                Eq("Sala", mine().Name, "the name is kept");
+                host.List(); // listed, no values: nothing happens
+                Throws<InvalidOperationException>(() => host.List(new ListingOptions { Max = 4, DirBus = spy.Factory }), "listed already");
+                await Task.Delay(100);
+                True(spy.Opened == 2, "one new subscription per listing");
+
+                // back to back, in the same second as the gone: the new key is not hidden by the tombstone
+                host.Unlist();
+                host.List(new ListingOptions { Name = "De novo", Max = 2, Pow = 8, DirBus = spy.Factory });
+                await WaitFor(() => mine() != null && mine().Name == "De novo", "relisted at once");
+                True(spy.Opened == 3, "a new subscription, " + spy.Opened);
+
+                host.Close();
+                True(!host.IsListed, "not listed after Close");
+                await WaitFor(() => mine() == null, "the room is gone after close");
+                Throws<InvalidOperationException>(() => host.List(), "closed");
+            }
+        });
+        TestAsync("directory: List right after Unlist sends the gone before the new room", async () =>
+        {
+            var hub = new MemoryHub();
+            var app = "dir-order";
+            var heard = new List<(DirMessage m, string pk)>();
+            var ear = hub.DirFactory(Atyha.Directory.TopicOf(app), new DirHandlers
+            {
+                Message = (text, info) => { var m = Atyha.Directory.ParseMessage(text); if (m.T != "ls") lock (heard) heard.Add((m, info.Pubkey)); },
+            }, AtyhaLoop.Default);
+            using (var lister = Atyha.Directory.List(new ListOptions { App = app, MinPow = 1, Bus = hub.DirFactory }))
+            {
+                // the gone takes about 16000 hashes and the room after it 2: without the wait the room would win
+                var host = new Host(new HostOptions
+                {
+                    App = app, Bus = hub.Factory, OnOffer = o => Task.FromResult(OfferReply.Answer("x")),
+                    Listed = new ListingOptions { Name = "0", Max = 2, Pow = 14, DirBus = hub.DirFactory },
+                });
+                Func<string, bool> shown = name => lister.Rooms.Any(r => r.Code == host.Code && r.Name == name);
+                await WaitFor(() => shown("0"), "listed");
+                for (int i = 1; i <= 5; i++)
+                {
+                    lock (heard) heard.Clear();
+                    host.Unlist();
+                    host.List(new ListingOptions { Name = "quick " + i, Max = 2, Pow = 1, DirBus = hub.DirFactory });
+                    if (i % 2 == 0)
+                    {
+                        // a listing ended while it waits is never seen, and the next one still waits for the first gone
+                        host.Unlist();
+                        host.List();
+                    }
+                    await WaitFor(() => shown("quick " + i), "relisted, " + i);
+                    lock (heard)
+                    {
+                        Eq("gone room", string.Join(" ", heard.Select(h => h.m.T)), "order, " + i);
+                        True(heard[0].pk != heard[1].pk, "a new key");
+                        heard.Clear();
+                    }
+                    // back to a slow gone for the next round
+                    host.Unlist();
+                    host.List(new ListingOptions { Name = "slow " + i, Max = 2, Pow = 14, DirBus = hub.DirFactory });
+                    await WaitFor(() => shown("slow " + i), "slow, " + i);
+                }
+                // ended during the wait: nothing starts
+                foreach (bool close in new[] { false, true })
+                {
+                    lock (heard) heard.Clear();
+                    host.Unlist();
+                    host.List(new ListingOptions { Name = "never", Max = 2, Pow = close ? 1 : 14, DirBus = hub.DirFactory });
+                    if (close) host.Close();
+                    else host.Unlist();
+                    await WaitFor(() => { lock (heard) return heard.Count > 0; }, "the gone");
+                    await Task.Delay(200);
+                    lock (heard) Eq("gone", string.Join(" ", heard.Select(h => h.m.T)), "only the gone");
+                    if (close) break;
+                    host.List(new ListingOptions { Name = "last", Max = 2, Pow = 14, DirBus = hub.DirFactory });
+                    await WaitFor(() => shown("last"), "listed after a cancelled listing");
+                }
+            }
+            ear.Close();
+        });
+        Test("directory: the nostr bus opens a new listing after the gone is on the socket (fake relay)", () =>
+        {
+            var hub = new MemoryHub();
+            var relay = new FakeRelayFactory();
+            var loop = new AtyhaLoop();
+            var host = new Host(new HostOptions
+            {
+                App = "dir-order", Bus = hub.Factory, Loop = loop, OnOffer = o => Task.FromResult(OfferReply.Answer("x")),
+                Listed = new ListingOptions { Name = "a", Max = 2, Pow = 8, DirBus = Nostr.DirBus(new NostrOptions { Relays = new[] { "wss://relay.test" }, WebSockets = relay }) },
+            });
+            PumpUntil(loop, () => relay.Sockets.Count == 1);
+            var sock = relay.Sockets[0];
+            Func<bool> goneSent = () => sock.Sent.Any(s => s.StartsWith("[\"EVENT\"") && s.Contains("gone"));
+            host.Unlist();
+            host.List();
+            PumpUntil(loop, () => { True(relay.Sockets.Count == 1 || goneSent(), "no new subscription before the gone"); return relay.Sockets.Count == 2; });
+            True(goneSent() && sock.Closed, "the gone went out and the first subscription closed");
+            host.Close();
+            PumpUntil(loop, () => relay.Sockets[1].Closed);
+        });
+        TestAsync("directory: a host never listed can be listed later, and List checks its values", async () =>
+        {
+            var hub = new MemoryHub();
+            var app = "dir-later";
+            using (var lister = Atyha.Directory.List(new ListOptions { App = app, MinPow = 8, Bus = hub.DirFactory }))
+            {
+                var host = new Host(new HostOptions { App = app, Password = "pw", Bus = hub.Factory, OnOffer = o => Task.FromResult(OfferReply.Answer("x")) });
+                Func<RoomEntry> mine = () => lister.Rooms.FirstOrDefault(r => r.Code == host.Code);
+                True(!host.IsListed, "not listed");
+                Throws<InvalidOperationException>(() => host.SetListing("a", 1, 2), "no listing");
+                Throws<InvalidOperationException>(() => host.List(), "nothing to list");
+                Throws<ArgumentException>(() => host.List(new ListingOptions { Max = 0, DirBus = hub.DirFactory }), "max");
+                True(!host.IsListed, "a refused listing lists nothing");
+                Throws<InvalidOperationException>(() => host.List(), "nothing to list");
+                await WaitFor(() => host.IsOpen, "the room is open");
+
+                host.List(new ListingOptions { Name = "Depois", Max = 4, Pow = 8, DirBus = hub.DirFactory });
+                await WaitFor(() => mine() != null, "listed later");
+                Eq("Depois", mine().Name, "name");
+                True(mine().Password, "the default is whether the room has a password");
+
+                // a refused listing leaves the last one as it was; a new one may set password and pow again
+                host.Unlist();
+                await WaitFor(() => mine() == null, "off the list");
+                Throws<ArgumentException>(() => host.List(new ListingOptions { Name = "Ruim", Max = 2, Pow = 41, DirBus = hub.DirFactory }), "pow");
+                host.List();
+                await WaitFor(() => mine() != null, "the last listing again");
+                Eq("Depois", mine().Name, "the refused values were not kept");
+                host.Unlist();
+                await WaitFor(() => mine() == null, "off the list again");
+                host.List(new ListingOptions { Name = "Outra", Max = 2, Password = false, Pow = 9, DirBus = hub.DirFactory });
+                await WaitFor(() => mine() != null, "the new listing");
+                Eq("Outra", mine().Name, "new name");
+                True(!mine().Password && mine().Pow >= 9, "new password flag and pow");
+                host.Close();
+            }
+        });
+        Test("directory: a room unlisted before it opens is never announced, one listed before it opens is", () =>
+        {
+            var hub = new MemoryHub();
+            var spy = new SpyDir(hub.DirFactory);
+            var loop = new AtyhaLoop(); // pumped here, so the room opens when the test says
+            var host = new Host(new HostOptions
+            {
+                App = "dir-early", Bus = hub.Factory, Loop = loop, OnOffer = o => Task.FromResult(OfferReply.Answer("x")),
+                Listed = new ListingOptions { Name = "Cedo", Max = 2, Pow = 8, DirBus = spy.Factory },
+            });
+            host.Unlist();
+            PumpUntil(loop, () => host.IsOpen);
+            for (int i = 0; i < 20; i++) loop.Update();
+            True(spy.Opened == 0 && spy.Count == 0, "nothing opened, nothing published");
+            host.Close();
+
+            host = new Host(new HostOptions { App = "dir-early", Bus = hub.Factory, Loop = loop, OnOffer = o => Task.FromResult(OfferReply.Answer("x")) });
+            host.List(new ListingOptions { Name = "Cedo", Max = 2, Pow = 8, DirBus = spy.Factory });
+            True(!host.IsOpen && host.IsListed, "listed before it opens");
+            PumpUntil(loop, () => spy.Count > 0);
+            True(host.IsOpen && spy.Opened == 1, "announced once open, on one subscription");
+            host.Close();
+            loop.Update();
+        });
+    }
+
+    static void Throws<T>(Action run, string message) where T : Exception
+    {
+        try { run(); }
+        catch (T e)
+        {
+            True(e.Message.Contains(message), "expected \"" + message + "\", got \"" + e.Message + "\"");
+            return;
+        }
+        throw new Exception("expected " + typeof(T).Name + ": " + message);
+    }
+
+    /// <summary>a directory bus that counts what a host opens, publishes and closes on the one under it</summary>
+    sealed class SpyDir
+    {
+        sealed class Member : IDirBusFlush
+        {
+            public SpyDir Spy;
+            public IDirBusFlush Inner;
+            public void Publish(string content, int powTarget) { Interlocked.Increment(ref Spy.Count); Inner.Publish(content, powTarget); }
+            public void Close() { Close(null); }
+            public void Close(Action closed) { Interlocked.Increment(ref Spy.Closed); Inner.Close(closed); }
+        }
+
+        readonly DirBusFactory inner;
+        public int Opened, Count, Closed;
+
+        public SpyDir(DirBusFactory inner) { this.inner = inner; }
+
+        public DirBusFactory Factory
+        {
+            get
+            {
+                return (topic, handlers, loop) =>
+                {
+                    Interlocked.Increment(ref Opened);
+                    return new Member { Spy = this, Inner = (IDirBusFlush)inner(topic, handlers, loop) };
+                };
+            }
+        }
     }
 
     static void PumpUntil(AtyhaLoop loop, Func<bool> done, int timeoutMs = 5000)

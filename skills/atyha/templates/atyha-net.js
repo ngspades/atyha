@@ -164,7 +164,7 @@ export function createNet(options) {
     get players() {
       return players;
     },
-    /** the Host object of atyha (host only), for setListing() */
+    /** the Host object of atyha (host only), for setListing(), unlist() and list() */
     get room() {
       return room;
     },

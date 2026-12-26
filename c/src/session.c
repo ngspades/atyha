@@ -654,8 +654,28 @@ int atyha_host_reject(atyha_host* h, const char* attempt, const char* reason)
 
 int atyha_host_set_listing(atyha_host* h, const char* name, int n, int max, int pw, int pow)
 {
-    return h ? nj_listing_configure(&h->listing, name, n, max, pw, pow) : -1;
+    return h ? nj_listing_configure(&h->listing, name, n, max, pw, pow, !h->listing.known) : -1;
 }
+
+int atyha_host_list(atyha_host* h, const char* name, int n, int max, int pw, int pow)
+{
+    if (!h || h->listing.on) return -1;
+    return nj_listing_configure(&h->listing, name, n, max, pw, pow, 1);
+}
+
+int atyha_host_relist(atyha_host* h)
+{
+    if (!h || !h->listing.known) return -1;
+    h->listing.on = 1;
+    return 0;
+}
+
+void atyha_host_unlist(atyha_host* h)
+{
+    if (h) nj_listing_unlist(&h->listing, h->code, h->now);
+}
+
+int atyha_host_is_listed(const atyha_host* h) { return h && h->listing.on; }
 
 void atyha_host_destroy(atyha_host* h)
 {

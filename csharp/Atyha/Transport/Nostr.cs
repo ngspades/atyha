@@ -326,14 +326,16 @@ namespace Atyha.Transport
     }
 
     /// <summary>The directory bus (spec section 11): PoW on room and gone, none on ls; receives verified events only.</summary>
-    sealed class NostrDirBus : IDirBus
+    sealed class NostrDirBus : IDirBusFlush
     {
         readonly string topic;
         readonly AtyhaLoop loop;
         readonly DirHandlers handlers;
         readonly NostrCore core;
+        readonly List<Action> waiting = new List<Action>(); // told when the last events went out
         int pending;
         bool closing;
+        bool ended;
 
         public NostrDirBus(string topic, DirHandlers handlers, AtyhaLoop loop, NostrOptions options)
         {
@@ -361,7 +363,7 @@ namespace Atyha.Transport
                 {
                     Send(content, createdAt, powTarget, miner);
                     pending--;
-                    if (closing && pending == 0) core.Close();
+                    if (closing && pending == 0) End();
                 });
             });
         }
@@ -375,16 +377,32 @@ namespace Atyha.Transport
             core.Send(ev);
         }
 
-        public void Close()
+        public void Close() { Close(null); }
+
+        public void Close(Action closed)
         {
             loop.Post(() =>
             {
+                if (closed != null)
+                {
+                    if (ended) loop.Post(closed);
+                    else waiting.Add(closed);
+                }
                 if (closing) return;
                 closing = true;
                 // what is being mined is still published; the sockets close after it (or after 5 s at most)
-                if (pending == 0) core.Close();
-                else loop.SetTimeout(5_000, core.Close);
+                if (pending == 0) End();
+                else loop.SetTimeout(5_000, End);
             });
+        }
+
+        void End()
+        {
+            if (ended) return;
+            ended = true;
+            core.Close();
+            foreach (var a in waiting) loop.Post(a); // posted: after the last Send and the Close, which are posted too
+            waiting.Clear();
         }
 
         void OnEvent(JsonObject ev)

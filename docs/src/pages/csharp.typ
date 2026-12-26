@@ -106,6 +106,8 @@ var host = new Host(new HostOptions {
     Listed = new ListingOptions { Name = "Sala do Gustavo", Max = 4, Players = 1 },
 });
 host.SetListing("Sala do Gustavo", 2, 4);  // announces at once when a value changed (throws on a bad one)
+host.Unlist();                              // off the directory; the room stays open and joins by code still work
+host.List();                                // listed again, as it was (or host.List(new ListingOptions { ... }))
 host.Close();                               // a listed room says gone first
 
 // lister: the open rooms
@@ -117,6 +119,14 @@ foreach (var r in lister.Rooms)             // Code, Name, Players, Max, Passwor
     Show(RoomCode.Display(r.Code), r.Name, $"{r.Players}/{r.Max}");
 lister.Dispose();                           // closes the subscription
 ```
+
+`Unlist` says gone and stops announcing (nothing happens when the room is not listed). `List` works on any host that
+is not closed, listed before or never: with no argument it uses the last listing, including what `SetListing`
+changed while the room was not listed; with a `ListingOptions` it is checked as in the constructor and may set
+`Password` and `Pow` again. It throws `ArgumentException` on a bad value, and `InvalidOperationException` when there
+is no listing to use, when a listing is passed for a room listed already, or after `Close`. `IsListed` tells whether
+the room is listed now, or will be once it opens. `SetListing` throws only on a bad value or when the host never had
+a listing.
 
 `Rooms` can be read from any thread (it is a copy). A listing is a hint: the room may be full or gone, and the join
 (section 7) decides. The lister keeps one entry per code (the first key to list it wins; only that key can

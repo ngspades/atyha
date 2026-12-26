@@ -67,6 +67,7 @@ to one player, and leave detection. Copy it into the game rather than rewriting 
   and cannot be guessed offline by anyone watching the relays. A wrong one fails with `wrong_password`.
 - **Directory (optional).** A host can list its room publicly; any client can list the open rooms of the app
   and join one by its code. Listing makes the code public. Listings carry a proof of work against spam.
+  The host can take the room off the list while it stays open (when it is full) and list it again later.
 - **Errors when joining** (same names everywhere): `bad_code` (not a code), `no_relay` (no relay reachable,
   usually offline), `no_room` (no host with that code is open, or a different app id), `wrong_password`,
   `rejected` (the host refused: show its reason), `no_answer` (the host stopped answering), `cancelled`.

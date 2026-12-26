@@ -123,9 +123,17 @@ int nj_dir_parse(const char* text, nj_dmsg* m);
 /* opens a bus of the transport on topic (NULL: none is configured) */
 atyha_bus* nj_open_transport(const atyha_transport* tr, const char* topic);
 
-/* a host's listing in the directory (spec 11.4); all zero is "not listed" */
+/* the subscription of a listing that ended, open until its gone is sent */
+typedef struct nj_leaving {
+    atyha_bus* bus;
+    int64_t since;
+    struct nj_leaving* next;
+} nj_leaving;
+
+/* a host's listing in the directory (spec 11.4); all zero is "never listed" */
 typedef struct nj_listing {
-    int on;
+    int on;         /* listed (once the room is open) */
+    int known;      /* the values below were set: kept while the room is not listed */
     char* name;
     int n, max, pw, pow;
     atyha_bus* bus; /* the directory subscription, open while the room is */
@@ -137,16 +145,21 @@ typedef struct nj_listing {
     int ann_n, ann_max, ann_pw;
     int ls_pending;
     int64_t ls_at;
+    nj_leaving* leaving;
 } nj_listing;
 
-/* 0 ok; -1 when a value is out of range (nothing changes), spec 11.4 */
-int nj_listing_configure(nj_listing* L, const char* name, int n, int max, int pw, int pow);
+/* 0 ok; -1 when a value is out of range (nothing changes), spec 11.4.
+   fresh: a new listing, which also takes pw and pow and is listed */
+int nj_listing_configure(nj_listing* L, const char* name, int n, int max, int pw, int pow, int fresh);
 /* once per poll of the host: opens the subscription when the room is open,
    reads it (ls), announces */
 void nj_listing_tick(nj_listing* L, const atyha_transport* tr, const char* app, const char* code, int room_open,
                      int64_t now);
-/* publishes gone (best effort, waits a short while for the proof of work)
-   and closes the subscription */
+/* ends the listing and keeps its values: the gone is sent and the subscription
+   closed by the next ticks */
+void nj_listing_unlist(nj_listing* L, const char* code, int64_t now);
+/* the room closes: publishes gone (best effort, waits a short while for the
+   proof of work) and closes the subscriptions */
 void nj_listing_close(nj_listing* L, const char* code);
 void nj_listing_free(nj_listing* L);
 

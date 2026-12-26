@@ -270,7 +270,9 @@ async fn list_update_and_close() {
     let mut details = Listing::new(3);
     details.pow = 5;
     details.name = "Sala 🏖".into();
-    room.set_listing(details.clone()).unwrap();
+    assert!(!room.is_listed());
+    room.set_listing(details.clone()).unwrap(); // The first one starts it.
+    assert!(room.is_listed());
     eventually(|| directory.rooms().len() == 1).await;
     let entry = directory.rooms().remove(0);
     assert_eq!(entry.code, room.code());
@@ -291,6 +293,161 @@ async fn list_update_and_close() {
             .is_some_and(|e| e.players == 2 && e.password)
     })
     .await;
+    room.close().await.unwrap();
+    eventually(|| directory.rooms().is_empty()).await;
+}
+
+#[tokio::test]
+async fn unlist_and_list_an_open_room() {
+    let relay = Relay::start(&[]).await;
+    let mut c = relay.options("");
+    let directory = Directory::open(&c, 4).await.unwrap();
+    let mut details = Listing::new(2);
+    details.pow = 5;
+    details.name = "Sala".into();
+    c.listed = Some(details.clone());
+    // Not the token the directory was opened with.
+    c.cancel = Default::default();
+    let cancel = c.cancel.clone();
+    let room = host(c, |_| async { Reply::Answer("answer".into()) })
+        .await
+        .unwrap();
+    assert!(room.is_listed());
+    eventually(|| directory.rooms().len() == 1).await;
+    let first = directory.rooms().remove(0);
+
+    room.unlist();
+    assert!(!room.is_listed());
+    eventually(|| directory.rooms().is_empty()).await;
+    room.unlist(); // Not listed: nothing happens.
+    eventually(|| relay.observed.lock().unwrap().close == 1).await;
+
+    // Joining by code still works.
+    assert!(!room.is_closed());
+    let joined = join(relay.options(""), room.code().as_str(), |_| async {
+        Ok("offer".into())
+    })
+    .await
+    .unwrap();
+    assert_eq!(joined.sdp, "answer");
+
+    // A change is checked and kept, and nothing is published.
+    let sent = relay.observed.lock().unwrap().events.len();
+    let mut bad = details.clone();
+    bad.players = 3;
+    assert!(room.set_listing(bad).is_err());
+    details.players = 2;
+    room.set_listing(details.clone()).unwrap();
+    sleep(Duration::from_millis(300)).await;
+    assert_eq!(relay.observed.lock().unwrap().events.len(), sent);
+    assert!(directory.rooms().is_empty());
+
+    room.list(None).unwrap();
+    assert!(room.is_listed());
+    eventually(|| directory.rooms().len() == 1).await;
+    let again = directory.rooms().remove(0);
+    assert_eq!((again.name.as_str(), again.players), ("Sala", 2));
+    assert_ne!(again.pubkey, first.pubkey);
+    room.list(None).unwrap(); // Listed, no values: nothing happens.
+    assert!(matches!(
+        room.list(Some(details)),
+        Err(Error::Invalid(s)) if s.starts_with("listed already")
+    ));
+
+    cancel.cancel();
+    eventually(|| directory.rooms().is_empty()).await;
+    assert!(!room.is_listed());
+    assert_eq!(room.list(None), Err(Error::Cancelled));
+}
+
+#[tokio::test]
+async fn relist_without_waiting_for_the_gone() {
+    let relay = Relay::start(&[]).await;
+    let mut c = relay.options("");
+    let directory = Directory::open(&c, 4).await.unwrap();
+    let mut details = Listing::new(2);
+    details.pow = 5;
+    c.listed = Some(details);
+    let room = host(c, |_| async { Reply::Reject("closed".into()) })
+        .await
+        .unwrap();
+    let mut keys = HashSet::new();
+    for _ in 0..4 {
+        eventually(|| {
+            directory
+                .rooms()
+                .first()
+                .is_some_and(|r| !keys.contains(&r.pubkey))
+        })
+        .await;
+        keys.insert(directory.rooms().remove(0).pubkey);
+        // The announcer sees only the final state of these two calls.
+        room.unlist();
+        room.list(None).unwrap();
+    }
+    // A pending start is dropped when the room is unlisted again.
+    room.unlist();
+    eventually(|| directory.rooms().is_empty()).await;
+    room.close().await.unwrap();
+
+    // Every `gone` reaches a lister before the `room` with the next key.
+    let history = relay.observed.lock().unwrap();
+    let mut live = None;
+    let mut ended = 0;
+    for event in &history.events {
+        let content: Value = serde_json::from_str(event["content"].as_str().unwrap()).unwrap();
+        let key = event["pubkey"].as_str().unwrap();
+        match content["t"].as_str().unwrap() {
+            "room" => assert_eq!(*live.get_or_insert(key), key, "room before the gone"),
+            "gone" => {
+                assert_eq!(live.take(), Some(key));
+                ended += 1;
+            }
+            _ => {}
+        }
+    }
+    assert!(live.is_none());
+    assert!(ended >= 4);
+}
+
+#[tokio::test]
+async fn list_a_room_that_never_was() {
+    let relay = Relay::start(&[]).await;
+    let c = relay.options("pw");
+    let directory = Directory::open(&c, 4).await.unwrap();
+    let room = host(c, |_| async { Reply::Reject("closed".into()) })
+        .await
+        .unwrap();
+    assert!(!room.is_listed());
+    assert!(matches!(room.list(None), Err(Error::Invalid(_))));
+    assert!(matches!(
+        room.list(Some(Listing::new(0))),
+        Err(Error::Invalid(_))
+    ));
+    assert!(!room.is_listed());
+    assert!(matches!(room.list(None), Err(Error::Invalid(_))));
+
+    let mut details = Listing::new(4);
+    details.pow = 5;
+    details.name = "Depois".into();
+    room.list(Some(details.clone())).unwrap();
+    eventually(|| directory.rooms().len() == 1).await;
+    let entry = directory.rooms().remove(0);
+    assert_eq!(entry.name, "Depois");
+    assert!(entry.password);
+
+    // A new listing may set the password flag and proof of work again.
+    room.unlist();
+    eventually(|| directory.rooms().is_empty()).await;
+    details.name = "Outra".into();
+    details.password = Some(false);
+    details.pow = 9;
+    room.list(Some(details)).unwrap();
+    eventually(|| directory.rooms().len() == 1).await;
+    let entry = directory.rooms().remove(0);
+    assert_eq!(entry.name, "Outra");
+    assert!(!entry.password);
+    assert!(entry.pow >= 9);
     room.close().await.unwrap();
     eventually(|| directory.rooms().is_empty()).await;
 }

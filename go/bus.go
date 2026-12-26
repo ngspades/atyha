@@ -118,11 +118,49 @@ type EventInfo struct {
 // of work it must carry (0 for none, as with ls).
 type DirBus interface {
 	// Publish returns at once; the event is mined in the background, so the
-	// caller never waits for the proof of work.
+	// caller never waits for the proof of work. Events are sent in the order
+	// they were published.
 	Publish(text string, pow int)
 	// Close ends the subscription. Events still being mined are sent first
 	// (for a bounded time), so a gone sent just before Close arrives.
 	Close()
+}
+
+// DirBusFlusher is what a DirBus may have besides, as those of NostrDirBus
+// and DirMemoryHub do. A host listed again uses it to publish the new room
+// only after the gone of the listing before (section 11.4, step 5); with a
+// DirBus that lacks it the host does not wait.
+type DirBusFlusher interface {
+	// Flushed returns a channel that is closed once every event published so
+	// far was sent or, after Close, given up. It works on a closed bus too.
+	Flushed() <-chan struct{}
+}
+
+// jobQueue runs jobs in the background, one at a time and in order: an event
+// that is quick to mine must not overtake an older one. The zero value is
+// ready; its user guards it with a lock.
+type jobQueue struct{ last chan struct{} }
+
+func (q *jobQueue) add(job func()) {
+	prev, done := q.last, make(chan struct{})
+	q.last = done
+	go func() {
+		defer close(done)
+		if prev != nil {
+			<-prev
+		}
+		job()
+	}()
+}
+
+// flushed is closed once the jobs added so far have run.
+func (q *jobQueue) flushed() <-chan struct{} {
+	if q.last != nil {
+		return q.last
+	}
+	none := make(chan struct{})
+	close(none)
+	return none
 }
 
 // DirBusHandlers are called by a DirBus, from its own goroutines.
@@ -166,8 +204,7 @@ func DirMemoryHub() DirBusFactory {
 			}
 			mu.Unlock()
 			for _, o := range to {
-				o := o
-				time.AfterFunc(time.Millisecond, func() { o.deliver(text, info) })
+				o.deliver(text, info) // in the background already (jobQueue), and in order
 			}
 		}
 		b.stop = func() {
@@ -198,6 +235,7 @@ type memDirBus struct {
 
 	mu      sync.Mutex
 	closed  bool
+	queue   jobQueue
 	pending sync.WaitGroup
 }
 
@@ -217,10 +255,17 @@ func (b *memDirBus) Publish(text string, pow int) {
 		return
 	}
 	b.pending.Add(1)
-	go func() {
+	b.queue.add(func() {
 		defer b.pending.Done()
 		b.send(text, pow)
-	}()
+	})
+}
+
+// Flushed: as DirBusFlusher.
+func (b *memDirBus) Flushed() <-chan struct{} {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.queue.flushed()
 }
 
 func (b *memDirBus) Close() {

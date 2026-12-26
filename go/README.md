@@ -89,8 +89,8 @@ joined, err := atyha.Join(ctx, atyha.JoinOptions{
   `EventSerialization`, `NewSigner`, `VerifyEvent`.
 - Transport interface: `Bus`, `BusHandlers`, `BusFactory`; `MemoryHub()` for tests.
 - Directory: `DirTopicOf`, `DirMessage` (`Encode`, `ParseDirMessage`), `LeadingZeroBits`, `EventInfo`, `DirBus`,
-  `DirBusHandlers`, `DirBusFactory`, `NostrDirBus(NostrOptions)`, `DirMemoryHub()`; `Listing`, `HostOptions.Listed`,
-  `(*Host).SetListing`; `ListRooms(ctx, ListOptions) (*Lister, error)`, `(*Lister).Rooms/Close`, `RoomEntry`.
+  `DirBusHandlers`, `DirBusFactory`, `DirBusFlusher`, `NostrDirBus(NostrOptions)`, `DirMemoryHub()`; `Listing`, `HostOptions.Listed`,
+  `(*Host).List/Unlist/Listed/SetListing` (errors `ErrNoListing`, `ErrListed`, `ErrHostClosed`); `ListRooms(ctx, ListOptions) (*Lister, error)`, `(*Lister).Rooms/Close`, `RoomEntry`.
 - Host: `NewHost(HostOptions)`, `(*Host).Code/Opened/IsOpen/Close`. Options: `App, Code, Password, ICE, Meta,
   OnOffer, OnOpen, HelloBudget (20/min), Bus, Log`.
 - Join: `Join(ctx, JoinOptions) (Joined, error)`. Options: `App, Code, Password, Meta, MakeOffer, Timeout (25 s),
@@ -129,7 +129,7 @@ proof of work (NIP-13): hosts mine 18 bits by default, listers accept 16 or more
 background so it never blocks a call.
 
 Host (listing is optional; `Max` is required, the other fields default; `SetListing` changes name, players and
-max once listed, and closing the host sends `gone`):
+max, and closing the host sends `gone`):
 
 ```go
 one, two := 1, 2
@@ -141,7 +141,19 @@ host, err := atyha.NewHost(atyha.HostOptions{
 })
 // when the room fills up or someone leaves:
 host.SetListing(atyha.Listing{Name: "Sala do Gustavo", Max: 4, Players: &two})
+// when the match starts: off the list, still open to whoever has the code
+host.Unlist()
+// and back on it, with the same values:
+host.List(nil)
 ```
+
+`Unlist` sends `gone` and stops announcing; the room stays open. `List(nil)` lists again what was listed before,
+with what `SetListing` changed meanwhile (while unlisted it publishes nothing); `List(&atyha.Listing{...})` starts a
+listing with new values, `Password` and `Pow` included, also on a host opened without `Listed` (as
+`SetListing` does there, for the first listing). Each `List` is a new directory subscription with a new key; its
+first announcement waits, in the background, until the `gone` of the listing before was sent. `List` with values on a
+listed room is `ErrListed`; `List(nil)` on a host that never had a listing is `ErrNoListing`; after `Close`, `List`
+and `SetListing` are `ErrHostClosed`. `Listed()` tells whether the room is listed. These methods may be called from any goroutine.
 
 Lister:
 

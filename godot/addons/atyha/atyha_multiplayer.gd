@@ -53,7 +53,7 @@ signal log_line(text: String)
 var api: MultiplayerAPI
 ## the WebRTCMultiplayerPeer in use (null when idle)
 var peer: WebRTCMultiplayerPeer
-## the atyha host while hosting (null otherwise); room.set_listing(...) changes the listing by hand
+## the atyha host while hosting (null otherwise); to list or unlist the room use list() and unlist() below
 var room: AtyhaHost
 
 var _joiner: AtyhaJoiner
@@ -117,6 +117,12 @@ func host_game(app: String, options: Dictionary = {}) -> Error:
 	if err != OK:
 		close()
 		return err
+	if not _listed.is_empty():
+		var l := _listed
+		_listed = {}
+		err = list(l)
+		if err != OK:
+			log_line.emit("listing refused: %s (name at most 32 characters, max 1..255)" % error_string(err))
 	_api().multiplayer_peer = peer
 	peer.peer_connected.connect(func(_id): _update_listing())
 	peer.peer_disconnected.connect(_on_peer_disconnected)
@@ -173,6 +179,31 @@ func close() -> void:
 			_api().multiplayer_peer = OfflineMultiplayerPeer.new()
 		peer.close()
 		peer = null
+
+
+## Lists the hosted room in the public directory: listed is {name, max} as in host_game; the player count follows
+## the connected peers. Empty: lists again what was listed before unlist(). Host only; errors as in host.gd's list().
+func list(listed: Dictionary = {}) -> Error:
+	if room == null:
+		return ERR_UNCONFIGURED
+	if listed.is_empty():
+		return room.list()
+	var mx := _listed_max(listed)
+	var err := room.list({"name": String(listed.get("name", "")), "players": _player_count(mx), "max": mx, "password": _has_password})
+	if err == OK:
+		_listed = listed.duplicate()
+	return err
+
+
+## Takes the hosted room off the directory; it stays open, and joining by code still works.
+func unlist() -> void:
+	if room:
+		room.unlist()
+
+
+## Whether the hosted room is listed now (or will be, once it opens).
+func is_listed() -> bool:
+	return room != null and room.is_listed()
 
 
 ## The joiner's meta as the host received it, by peer id (host only).
@@ -247,17 +278,24 @@ func _gathered(p: Pending, now: int) -> String:
 # ---------------------------------------------------------------- host
 
 func _on_room_opened() -> void:
-	_update_listing()
 	room_opened.emit(room.get_display_code())
 
 
-# the directory entry of a listed room: players = the host and its connected peers
+func _listed_max(listed: Dictionary) -> int:
+	return int(listed.get("max", _max_players if _max_players > 0 else 8))
+
+
+# the host and its connected peers
+func _player_count(mx: int) -> int:
+	return min(peer.get_peers().size() + 1, mx)
+
+
+# the directory entry follows the players (while the room is unlisted, the host keeps the count for the next list)
 func _update_listing() -> void:
 	if _listed.is_empty() or room == null or not room.is_open() or peer == null:
 		return
-	var mx := int(_listed.get("max", _max_players if _max_players > 0 else 8))
-	var players: int = min(peer.get_peers().size() + 1, mx)
-	var err := room.set_listing(String(_listed.get("name", "")), players, mx, _has_password)
+	var mx := _listed_max(_listed)
+	var err := room.set_listing(String(_listed.get("name", "")), _player_count(mx), mx, _has_password)
 	if err != OK:
 		log_line.emit("listing refused: %s (name at most 32 characters, max 1..255)" % error_string(err))
 

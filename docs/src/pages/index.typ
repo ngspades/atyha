@@ -79,7 +79,8 @@ tests, between Brazil and the public relays.
 A host can list its room in a *directory* of its application, so that people see the open rooms without knowing a
 code: `listed: { name, max }` on the host, `listRooms({ app })` on the other side. The directory is a second
 topic of the same relays and does not touch the exchange above. Listing makes the code public, which is why it
-is opt-in; a password room is listed too and the password still decides who gets in.
+is opt-in; a password room is listed too and the password still decides who gets in. A host can take its room off the
+list while it stays open (when it is full, for example) and list it again later.
 
 On public relays nothing can stop spam, so each announcement carries a *proof of work* (NIP-13: the host mines 18
 bits by default, a lister ignores anything under 16), entries expire 75 s after their last announcement, and a

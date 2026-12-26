@@ -66,6 +66,16 @@ lister.open(APP_ID)
 # every frame: lister.poll(); join a room with net.join_game(APP_ID, room.code)
 ```
 
+The host lists its room with the `listed` option of `host_game`, or later, and can take it off while it stays open:
+
+```gdscript
+net.list({"name": "Ana's room", "max": 4})   # the player count follows the connected peers
+net.unlist()                                 # off the list (a match started...); joining by code still works
+net.list()                                   # back on it, as it was; net.is_listed()
+```
+
+With `host.gd` alone the calls are the same, and `host.set_listing(name, players, max, password)` changes the listing.
+
 ## Notes
 
 - The handshake's cryptography (CPace on ristretto255, BIP-340 signatures for the relays) runs on the

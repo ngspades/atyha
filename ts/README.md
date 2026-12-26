@@ -74,7 +74,8 @@ reason in `message`), `no_answer`, `cancelled` (pass an `AbortSignal` as `signal
 - `hostPeers`, `joinPeer`: the same with the DataChannel profile.
 - Transports: `nostrBus({ relays?, WebSocket? })` (the default), `memoryHub()` for tests, `DEFAULT_RELAYS`.
 - `topicOf(app, code)`, `PROTOCOL`, `KIND`.
-- Directory: `listed` on `Host` (see above), `host.setListing(partial)`, `listRooms({ app, minPow?, bus?, relays?,
+- Directory: `listed` on `Host` (see above), `host.setListing(partial)`, `host.unlist()`,
+  `host.list(listed?)`, `host.listed`, `listRooms({ app, minPow?, bus?, relays?,
   WebSocket?, onChange?, log? })` returning `{ rooms(), close() }`, `dirTopicOf(app)`, `nostrDirBus`, `memoryDirHub`,
   `eventId`, `leadingZeroBits`, `mine`, `mineSync`, `HOST_POW` (18), `LISTER_MIN_POW` (16).
 
@@ -104,10 +105,45 @@ list.close();
 `listed` takes `name` (at most 32 code points, no control characters, default ""), `max` (1 to 255, required), `players`
 (the host included, default 1), `password` (default: whether a password was given), `pow` (bits of proof of work, 1 to
 40, default 18) and `dirBus`. A value out of range throws; nothing is clamped. `setListing` changes only `name`,
-`players` and `max`. The host says `gone` when it closes. Each `room` and `gone` carries NIP-13 proof of work: a lister
+`players` and `max`. The host says `gone` when it closes or is unlisted. Each `room` and `gone` carries NIP-13 proof of work: a lister
 ignores those below `listRooms({ minPow })` (default 16 bits), which makes spam cost work. Mining runs in slices, so
 it does not block the page. `listRooms` drops an entry 75 s after its last announcement, and keeps the first
 publisher of a code (a later one cannot take over the entry). `minPow` must be 1 to 40.
+
+A room can leave the list and stay open. `host.unlist()` publishes the `gone` and stops announcing; the code still
+works. `host.list()` lists the room again. A 2-player room that is on the list only while it has a free seat:
+
+```ts
+import { hostPeers, type Peer } from 'atyha';
+
+let playing = true;
+let guest: Peer | null = null;
+const host = hostPeers({
+  app: 'my-game',
+  listed: { name: 'Sala do Gustavo', max: 2 },      // players: 1, the host
+  admit: () => (guest ? 'room full' : null),        // someone may still have the code
+  onPeer(peer) {
+    if (guest) return peer.pc.close();              // two joined at the same moment
+    guest = peer;
+    host.unlist();                                  // full: off the list, the room stays open
+    peer.reliable.addEventListener('close', () => {
+      guest = null;
+      if (playing) host.list();                     // a free seat: listed again, same values
+    });
+  },
+});
+// when the game ends: playing = false; host.close();   (list() throws after close())
+```
+
+- `host.unlist()`: does nothing when the room is not listed. `host.close()` unlists too.
+- `host.list(listed?)`: takes the same object as the `listed` option, checked the same way, and also works on a host
+  created without `listed`. With no argument it uses the last listing. It starts at once when the room is open, else
+  when it opens. It throws when a value is out of range, when there is no earlier listing to use, when the room is
+  listed already and you pass a listing (use `setListing`, or `unlist()` first), and after `close()`. With no argument
+  on a listed room it does nothing.
+- `host.listed`: whether the room is listed now (or will be, once it opens).
+- `host.setListing(partial)` while the room is not listed publishes nothing: the change is kept for the next `list()`.
+  It throws when the host never had a listing.
 
 `dirTopicOf(app)`, `parseDirMessage`, `nostrDirBus({ relays?, WebSocket? })` and `memoryDirHub()` (tests) are the
 lower layer, as the room's bus is for the exchange.

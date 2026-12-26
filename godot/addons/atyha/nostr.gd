@@ -438,6 +438,10 @@ func _send(text: String) -> void:
 			r.ws.send_text(text)
 
 
+func is_closed() -> bool:
+	return _closed
+
+
 func close() -> void:
 	if _closed:
 		return

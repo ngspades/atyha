@@ -73,7 +73,7 @@ net.id;        // this player's id (random unless you pass `id` to createNet)
 net.isHost;    // true on the host
 net.hostId;    // the host's player id
 net.players;   // Map of every other player: id -> meta
-net.room;      // the atyha Host object (host only): net.room.setListing({ players: 3 })
+net.room;      // the atyha Host object (host only): net.room.setListing({ players: 3 }), .unlist(), .list()
 net.close();   // leave; the host closes the room for everyone
 ```
 
@@ -164,6 +164,8 @@ const host = hostPeers({
   onPeer, onOpen,
 });
 host.setListing({ players: 2 });  // update when players join or leave; host.close() removes the listing
+host.unlist();                    // off the list, the room stays open and its code still works
+host.list();                      // listed again, with the last values
 
 const list = listRooms({ app: APP_ID, onChange: (rooms) => render(rooms) });
 // rooms: [{ code, name, players, max, password, pow, seen }]; join one with its code as usual
@@ -174,6 +176,28 @@ list.close();
 password room is listed with `password: true` and still needs the password). An entry disappears 75 s after its
 last announcement. Mining the listing's proof of work takes a moment and runs in slices, so it does not block the
 page.
+
+- `host.unlist()` does nothing when the room is not listed.
+- `host.list(listed?)` takes the same object as the `listed` option and also works on a host created without it. It
+  throws on a value out of range, with no argument when the host never had a listing, with an argument when the room is
+  already listed (use `setListing`, or `unlist()` first), and after `close()`.
+- `host.listed` tells whether the room is listed now, or will be once it opens.
+- `host.setListing()` while the room is not listed only keeps the change for the next `list()`. It throws when the
+  host never had a listing.
+
+A 2-player room that is on the list only while it has a free seat, with the template:
+
+```js
+const net = createNet({
+  app: APP_ID,
+  onPeerJoin: () => { if (net.isHost) net.room.unlist(); }, // full
+  onPeerLeave: () => { if (net.isHost) net.room.list(); },  // a free seat again
+});
+await net.host({ maxPlayers: 2, listed: { name: "Ana's room", max: 2 } });
+```
+
+Keep refusing joiners when the room is full (`maxPlayers`, or `admit` with the library API): a player may still have
+the code after the room leaves the list.
 
 ## Wiring into common engines
 

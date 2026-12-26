@@ -104,9 +104,15 @@ your game loop.
 ```csharp
 var host = new Host(new HostOptions { App = AppId, OnOffer = ..., Listed = new ListingOptions { Name = "Ana", Max = 4, Players = 1 } });
 host.SetListing("Ana", 2, 4);
+host.Unlist();   // off the directory (a match started); the room stays open, joining by code still works
+host.List();     // listed again with the last values; host.List(new ListingOptions { ... }) sets new ones
 var lister = Directory.List(new ListOptions { App = AppId, OnChange = () => Redraw() });
 foreach (var r in lister.Rooms) Show(RoomCode.Display(r.Code), r.Name, $"{r.Players}/{r.Max}", r.Password);
 lister.Dispose();
 ```
+
+`List` also lists a host made without `Listed` (pass a `ListingOptions`). `SetListing` while unlisted publishes nothing
+and is kept for the next `List()`. Passing a listing to a room that is listed already throws: use `SetListing`, or
+`Unlist` first. `host.IsListed` tells which state it is in.
 
 Mining the proof of work in managed SHA-256 took 1 to 7 s on a desktop; it runs in slices on the loop.

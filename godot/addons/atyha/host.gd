@@ -39,10 +39,13 @@ var _hellos: Array = []
 var _open := false
 var _closed := false
 var _last_sweep := 0
-# the directory listing (spec 11.4): null until set_listing
+# the directory listing (spec 11.4): null until the first list or set_listing, kept by unlist
 var _listing = null  # {name, players, max, pw, pow}
-var _dir: Nostr
+var _listed := false
+var _dir: Nostr  # null while the room is not listed
+var _leaving: Array = []  # directory buses of ended listings, still sending their gone
 var _dir_ready := false
+var _announced := false  # a room was published (or is being mined) in this listing
 var _last_room := -100000
 var _room_pending := false
 var _room_dirty := false
@@ -111,41 +114,86 @@ func close() -> void:
 	if _bus:
 		_bus.close()
 		_bus = null  # its signals hold callables of this host: drop the cycle
-	if _dir:
+	unlist()
+
+
+## whether the room is listed in the directory now (or will be, once it opens)
+func is_listed() -> bool:
+	return _listed
+
+
+## Lists the room in the directory of its app (spec 11.4): now when the room is open, else when it opens.
+## listing: {max (1..255), name ("", at most 32 characters), players (1; 0..max), password (whether the room has
+## one, by default as it is), pow (bits of proof of work, 1..40; 18)}. Empty: lists again what was listed before
+## unlist(), with the changes set_listing made meanwhile. Each listing is a new directory subscription with a new key.
+## Returns OK (also when listed already and listing is empty), ERR_INVALID_PARAMETER (out of range: nothing changes),
+## ERR_ALREADY_EXISTS (listed already: use set_listing, or unlist first), ERR_DOES_NOT_EXIST (empty and never listed)
+## or ERR_UNCONFIGURED (before open() or after close()).
+func list(listing: Dictionary = {}) -> Error:
+	if _closed or _bus == null:
+		return ERR_UNCONFIGURED
+	if _listed:
+		return OK if listing.is_empty() else ERR_ALREADY_EXISTS
+	if not listing.is_empty():
+		var name = listing.get("name", "")
+		var players = listing.get("players", 1)
+		var max_players = listing.get("max")
+		var password = listing.get("password", _password != "")
+		var pow = listing.get("pow", Directory.HOST_POW)
+		if not name is String or not password is bool:
+			return ERR_INVALID_PARAMETER
+		for v in [players, max_players, pow]:
+			if not Directory.is_int(v):
+				return ERR_INVALID_PARAMETER
+		if Directory.check_listing(name, int(players), int(max_players), int(pow)) != OK:
+			return ERR_INVALID_PARAMETER
+		_listing = {"name": name, "players": int(players), "max": int(max_players), "pw": password, "pow": int(pow)}
+	elif _listing == null:
+		return ERR_DOES_NOT_EXIST
+	_listed = true
+	if _open:
+		_start_listing()
+	return OK
+
+
+## Stops listing the room and keeps it open (spec 11.4): sends a gone (best effort) and closes the directory
+## subscription. Joining by code still works. Nothing happens when the room is not listed.
+func unlist() -> void:
+	_listed = false
+	if _dir == null:
+		return
+	var dir := _dir
+	_dir = null
+	for c in dir.ready.get_connections():
+		dir.ready.disconnect(c["callable"])
+	for c in dir.raw.get_connections():
+		dir.raw.disconnect(c["callable"])
+	dir.cancel_pending()  # a room still being mined must not go out after the gone
+	if _announced:
 		# gone (best effort): mined and sent after this returns, then the directory bus closes itself
-		var dir := _dir
-		_dir = null
-		for c in dir.ready.get_connections():
-			dir.ready.disconnect(c["callable"])
-		for c in dir.raw.get_connections():
-			dir.raw.disconnect(c["callable"])
-		dir.cancel_pending()  # a room still being mined must not go out after the gone
-		if _dir_ready:
-			dir.publish_raw(Directory.gone_text(_code), int(_listing["pow"]))
+		dir.publish_raw(Directory.gone_text(_code), int(_listing["pow"]))
 		dir.close_when_done()
+		_leaving.append(dir)
+	else:
+		dir.close()  # nothing was announced with this key
+	_dir_ready = false
+	_announced = false
+	_room_pending = false
+	_room_dirty = false
+	_reply_at = 0
 
 
-## Lists the room in the directory of its app (spec 11), or updates the listing. Call it after opened.
-## name: at most 32 characters; players: 0..max; max: 1..255; password: whether the room has one;
-## pow: bits of proof of work, 1..40 (18 by default). password and pow are fixed by the first call.
-## Returns OK, ERR_INVALID_PARAMETER (out of range) or ERR_UNCONFIGURED (the room is not open).
+## Changes what the directory shows (name, players, max), at once; while the room is not listed after unlist() the
+## change is kept for the next list() and nothing is sent. On a room that never had a listing it makes the first one,
+## as list() does, once opened. Arguments as in list(); password and pow count only in that first call.
+## Returns OK, ERR_INVALID_PARAMETER (out of range) or ERR_UNCONFIGURED (closed, or no listing yet and not open).
 func set_listing(name: String, players: int, max_players: int, password: bool, pow: int = Directory.HOST_POW) -> Error:
 	if Directory.check_listing(name, players, max_players, pow) != OK:
 		return ERR_INVALID_PARAMETER
-	if not is_open():
+	if _closed or (_listing == null and not _open):
 		return ERR_UNCONFIGURED
 	if _listing == null:
-		_listing = {"name": name, "players": players, "max": max_players, "pw": password, "pow": pow}
-		_dir = Nostr.new(Directory.dir_topic(_app), Array(relays), true)
-		_dir.ready.connect(func():
-			_dir_ready = true
-			_announce())
-		_dir.raw.connect(func(content: String, _info: Dictionary):
-			var m = Directory.parse(content)
-			if m != null and m["t"] == "ls" and _reply_at == 0 and Time.get_ticks_msec() - _last_room >= Directory.REPLY_GAP_MS:
-				_reply_at = Time.get_ticks_msec() + randi() % Directory.REPLY_JITTER_MS)
-		_dir.log_line.connect(func(t): log_line.emit("directory " + t))
-		return OK
+		return list({"name": name, "players": players, "max": max_players, "password": password, "pow": pow})
 	_listing["name"] = name
 	_listing["players"] = players
 	_listing["max"] = max_players
@@ -154,15 +202,36 @@ func set_listing(name: String, players: int, max_players: int, password: bool, p
 	return OK
 
 
+# a new directory subscription (and key) for this listing
+func _start_listing() -> void:
+	_last_room = -100000
+	_dir = Nostr.new(Directory.dir_topic(_app), Array(relays), true)
+	_dir.ready.connect(func():
+		_dir_ready = true
+		_announce())
+	_dir.raw.connect(func(content: String, _info: Dictionary):
+		var m = Directory.parse(content)
+		if m != null and m["t"] == "ls" and _reply_at == 0 and Time.get_ticks_msec() - _last_room >= Directory.REPLY_GAP_MS:
+			_reply_at = Time.get_ticks_msec() + randi() % Directory.REPLY_JITTER_MS)
+	_dir.log_line.connect(func(t): log_line.emit("directory " + t))
+
+
 # publishes a room now (one at a time: a change while one is mined is sent right after it)
 func _announce() -> void:
 	if _dir == null or _listing == null:
+		return
+	# the gone of the listing before goes first (11.4): a lister that got this room before it would keep the old
+	# entry and ignore the new key. Until then poll() tries again.
+	_leaving = _leaving.filter(func(b): return not b.is_closed())
+	if not _leaving.is_empty():
+		_next_room = 0
 		return
 	_next_room = Time.get_ticks_msec() + Directory.ANNOUNCE_MS
 	if _room_pending:
 		_room_dirty = true
 		return
 	_room_pending = true
+	_announced = true
 	var text := Directory.room_text(_code, _listing["name"], _listing["players"], _listing["max"], _listing["pw"])
 	_dir.publish_raw(text, int(_listing["pow"]), func():
 		_room_pending = false
@@ -196,6 +265,8 @@ func _reply(attempt: String, t: String, payload: Dictionary) -> bool:
 func _on_ready() -> void:
 	if not _open and not _closed:
 		_open = true
+		if _listed:
+			_start_listing()
 		opened.emit()
 
 
